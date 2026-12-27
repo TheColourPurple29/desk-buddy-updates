@@ -16,3 +16,8 @@ builds pass their checks, the finished programs and the notes are saved here. Bu
 To get it straight away: Settings > **Updates** > **Check now**.
 
 If a build fails, nothing changes here and Buddy stays on the version he has.
+
+## Licence
+
+All rights reserved: see `LICENSE`. The code is public so Buddy can fetch his updates, but it isn't open source. The libraries he's
+built with belong to their authors: see `NOTICES.md`.
