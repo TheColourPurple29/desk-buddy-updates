@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Buddy eye lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--stage:light-dark(#0f6b70,#0a3f43);--bg:light-dark(#ffffff,#141817);--ink:light-dark(#10201f,#eaf2f1);--dim:light-dark(#56706e,#9db3b1);--key:light-dark(#e8f1f0,#24302f);--hot:light-dark(#d8432f,#ff8a72);--hotink:light-dark(#ffffff,#23100b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 14px/1.3 Poppins,system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow-x:clip}
+button,select{font:inherit;color:inherit;border:0;background:var(--key);border-radius:8px;min-height:40px;padding:0 6px;cursor:pointer}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--hot);color:var(--hotink)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--stage);color:#fff;padding:10px 16px 12px}
+.top{display:flex;align-items:center;gap:10px;max-width:760px;margin:auto}
+h1{font-size:21px;line-height:1.1;margin:0;flex:1;font-weight:600}
+.top button{background:#ffffff26;color:#fff;padding:0 14px}
+.eyes{display:flex;justify-content:center;gap:14px;margin-top:8px}
+figure{margin:0;text-align:center;flex:0 1 auto}
+canvas{display:block;width:min(41vw,28vh,300px);aspect-ratio:1;border-radius:50%;background:#000;box-shadow:0 0 0 5px #1d2221,0 6px 0 5px #06292b;touch-action:none;margin:5px}
+.solo canvas{width:min(76vw,38vh,420px)}.solo #oldfig{display:none}
+figcaption{margin-top:12px;font-size:13px}
+</style>
+<header>
+  <div class="top"><button id="home" hidden aria-label="Back to Buddy's looks" onclick="location.href='/#looks'">Back</button><h1>Buddy eye lab</h1><button id="solo" aria-pressed="false">Yours only</button></div>
+  <div class="eyes" id="eyes">
+    <figure id="oldfig"><canvas id="old" width="240" height="240" role="img" aria-label="His eyes now"></canvas><figcaption id="oldcap">Before (2.8)</figcaption></figure>
+    <figure><canvas id="new" width="466" height="466" role="img" aria-label="Your version"></canvas><figcaption>Your version</figcaption></figure>
+  </div>
+</header>
+
+<style>
+main{padding:10px 16px 12px;width:100%;max-width:760px;margin:auto;align-self:start;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#acts button{background:none;box-shadow:inset 0 0 0 1.5px var(--dim)}
+#tabs{border-top:1px solid var(--key);padding-top:8px}
+.ctl{display:grid;grid-template-columns:104px 1fr 40px;align-items:center;gap:10px;min-height:40px}
+.ctl output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.ctl select{grid-column:2/4;width:100%;font-size:16px;padding:0 10px;min-height:36px}
+input[type=range]{width:100%;height:40px;margin:0;accent-color:var(--hot);touch-action:pan-y}
+input:disabled{opacity:.35}
+#foot{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:6px}
+#foot select{font-size:16px;width:100%}
+#send{background:var(--hot);color:var(--hotink);font-weight:600;border-radius:8px;min-height:40px;display:grid;place-items:center;text-decoration:none;cursor:pointer;user-select:none}
+#send[aria-disabled=true]{opacity:.6}
+#where{display:grid;grid-template-columns:1fr auto;gap:6px}#where[hidden]{display:none}#where label{grid-column:1/3}
+#where input{font:inherit;font-size:16px;min-height:40px;border:1.5px solid var(--dim);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px}#where button{padding:0 16px}
+#msg{margin:0;min-height:18px;text-align:center;font-size:13px;color:var(--dim)}
+.two{display:grid;grid-template-columns:1fr 56px;gap:6px;grid-column:2/4}.two select{grid-column:auto}
+input[type=color]{width:100%;height:36px;padding:3px;border:0;border-radius:8px;background:var(--key)}
+</style>
+<main>
+  <div class="row" id="moods" role="group" aria-label="Mood"></div>
+  <div class="row" id="acts" role="group" aria-label="Try"><button id="glance">Glance</button><button id="blinkb">Blink</button><button id="poke">Poke</button><button id="speed">Full speed</button></div>
+  <div class="row" id="tabs" role="tablist"></div>
+  <div id="panel"></div>
+  <div id="foot">
+    <select id="preset" aria-label="Preset"></select>
+    <button id="reset">Undo</button>
+    <a id="send" role="button" tabindex="0">Send to Buddy</a>
+  </div>
+  <form id="where" hidden>
+    <label for="addr">Buddy's address. It's on his screen: Settings, Looks, Eye lab.</label>
+    <input id="addr" inputmode="decimal" placeholder="192.168.1.42" autocomplete="off">
+    <button>Save</button>
+  </form>
+  <p id="msg" role="status"></p>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i), clamp=(v,a,b)=>v<a?a:v>b?b:v, rnd=(a,b)=>a+Math.random()*(b-a);
+const PRESETS={
+  Gentle: {speed:35,bounce:15,squash:20,lag:20,snap:40,windup:20,blink:40,depth:40,glow:35,grad:45,shine:30,lid:60},
+  Lively: {speed:60,bounce:42,squash:45,lag:40,snap:62,windup:45,blink:60,depth:60,glow:45,grad:50,shine:40,lid:55},
+  Cartoon:{speed:78,bounce:70,squash:80,lag:65,snap:80,windup:80,blink:72,depth:80,glow:55,grad:55,shine:60,lid:70}};
+const TABS={
+  Motion:[['speed','Glance speed'],['bounce','Bounce'],['squash','Squash'],['lag','Eye lag']],
+  Acting:[['snap','Mood snap'],['windup','Wind-up'],['blink','Blink speed'],['depth','Head turn']],
+  Look:[['glow','Glow'],['grad','Gradient'],['shine','Shine'],['lid','Lid curve']],
+  Eyes:[['shape','Shape',['Classic','Round','Sparkly','Pixel','Little','Oval','Square','Tall','Wide']],
+        ['pupils','Pupils',['None','Dots','Big','Cat','Sparkle']],
+        ['mouth','Mouth',['None','Classic','Small','Cat','Pixel']],
+        ['colour','Colour']]};
+const COL={Cyan:'00e5ff',White:'ffffff',Green:'7cff6b',Amber:'ffb000',Pink:'ff7ec8',Violet:'b48cff',Red:'ff4d4d'};
+const KEYS=['speed','bounce','squash','lag','snap','windup','blink','depth','glow','grad','shine','lid'];      // the order Buddy keeps them in
+const rgbOf=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
+const MOODS=[['Calm','neutral'],['Happy','happy'],['Love','love'],['Excited','excited'],['Curious','curious'],['Grumpy','grumpy'],['Sad','sad'],['Sleepy','sleepy']];
+let faceLook=0;                                                        // 0 glass, 1 hologram, 2 storybook, 3 original: Buddy says which
+let S={...PRESETS.Lively,shape:0,pupils:0,mouth:1,colour:'00e5ff'}, tab='Motion', mood='neutral', undo=[];
+let B=null, board='s3', pupilCol='#0a1620';                       // B: what's on Buddy now, once we've heard from him
+try{const d=self.claude?.hot?.data||JSON.parse(localStorage.getItem('buddy-eyes')||'null');if(d&&d.S&&/^[0-9a-f]{6}$/.test(d.S.colour))S={...S,...d.S}}catch(e){}
+self.claude?.hot?.snapshot?.(()=>({S}));
+const save=()=>{try{localStorage.setItem('buddy-eyes',JSON.stringify({S}))}catch(e){}};
+const F=['ew','eh','er','lidT','lidA','lidB','mc','mo','mw','bl','lS','rS'];
+const P={neutral:[56,72,20,0,0,0,.35,0,22,0,1,1],happy:[58,70,22,0,0,.48,1,0,30,.55,1,1],love:[56,72,20,0,0,.3,1,0,26,1,1,1],excited:[62,82,24,0,0,0,.9,.7,26,.5,1,1],
+ surprised:[64,86,28,0,0,0,0,1,16,0,1,1],curious:[56,72,20,.12,-3,0,0,0,12,0,1.18,.82],sleepy:[56,70,20,.58,-4,0,0,0,12,0,1,1],grumpy:[56,66,16,.34,11,0,-.7,0,24,0,1,1],sad:[54,66,20,.22,-10,0,-.8,0,20,0,1,1]};
+const face=a=>Object.fromEntries(F.map((k,i)=>[k,a[i]]));
+let now=0, touch=null, sac={x:0,y:0}, nextSac=1.2, nextBlink=2, moodAt=0, surprise=-9;
+const cur=()=>now-surprise<.8?'surprised':mood;
+function saccade(big){
+  let rx=16,ry=10,ox=sac.x,m=cur();
+  if(m=='sleepy'){rx=8;ry=4}
+  if(!big&&Math.random()<.3)sac={x:0,y:0};
+  else{sac={x:rnd(-rx,rx),y:rnd(-ry,ry)};if(big)sac.x=(ox>0?-1:1)*rnd(13,19)}
+  if(m=='sad')sac.y=rnd(4,10);
+  if(m=='curious'&&!big)sac={x:(Math.random()<.5?1:-1)*rnd(12,18),y:-6};
+  nextSac=now+rnd(.9,3.2)+(m=='sleepy'?1.2:0);
+  if(Math.abs(sac.x-ox)>14&&Math.random()<.4)blinkNow();
+  N.glance(ox);L0.glance(ox);
+}
+function blinkNow(){O.bs=now;N.bs=now;L0.bs=now;nextBlink=now+rnd(1.8,5.5)}
+const look=()=>touch?{x:clamp((touch.x-120)*.2,-24,24),y:clamp((touch.y-110)*.15,-16,16)}:sac;
+const O={f:face(P.neutral),x:0,y:0,vx:0,vy:0,sw:1,sh:1,tilt:0,tv:0,bs:0,bl:0,pop:-9,nt:7,tt:0,tu:0,
+ step(dt){
+  const ap=(c,t,r)=>c+(t-c)*(1-Math.exp(-r*dt)),m=cur(),t=face(P[m]);
+  if(touch){t.eh+=4;t.ew+=2}
+  for(const k of F)this.f[k]=ap(this.f[k],t[k],11);
+  const l=look(),K=touch?320:240,c=2*Math.sqrt(K)*.48;
+  this.vx+=(K*(l.x-this.x)-c*this.vx)*dt;this.x+=this.vx*dt;this.vy+=(K*(l.y-this.y)-c*this.vy)*dt;this.y+=this.vy*dt;
+  const sx=clamp(Math.abs(this.vx)/700,0,.16),sy=clamp(Math.abs(this.vy)/600,0,.16);
+  this.sw=ap(this.sw,1+sx-sy*.6,20);this.sh=ap(this.sh,1+sy-sx*.6,20);
+  let tt=tiltWant(m)+this.x*.12;
+  this.tv+=(160*(tt-this.tilt)-2*Math.sqrt(160)*.5*this.tv)*dt;this.tilt+=this.tv*dt;
+  if(this.bs){const e=now-this.bs,L=m=='sleepy'?.42:.16;if(e<L*.4)this.bl=e/(L*.4);else if(e<L)this.bl=1-(e-L*.4)/(L*.6);else{this.bl=0;this.bs=0;this.pop=now}}
+ }};
+let tiltT=0,tiltU=0,tiltN=6;
+const tiltWant=m=>m=='love'?-6:m=='curious'?7:now<tiltU?tiltT:0;
+const spring=(s,t,w,z,dt)=>{s.v+=(w*w*(t-s.p)-2*z*w*s.v)*dt;s.p+=s.v*dt};
+const sp=p=>({p,v:0});
+const DELAY={lidT:0,lidA:0,lidB:0,ew:.03,eh:.03,er:.03,lS:.03,rS:.03,mc:.08,mo:.08,mw:.08,bl:.12};
+const Eyes=()=>({s:null,f:Object.fromEntries(F.map((k,i)=>[k,sp(P.neutral[i])])),from:face(P.neutral),m:'neutral',mt:-9,
+ ex:[sp(0),sp(0)],ey:[sp(0),sp(0)],sq:[sp(0),sp(0)],head:sp(0),heady:sp(0),tilt:sp(0),dir:0,gt:-9,bs:0,b:[0,0],heart:sp(1),
+ glance(ox){this.dir=Math.sign(sac.x-ox);this.gt=now},
+ step(dt){
+  const m=cur();
+  if(!this.s)return;
+  if(m!=this.m){for(const k of F)this.from[k]=this.f[k].p;this.m=m;this.mt=now;this.heart.v=9}
+  const to=face(P[m]),wind=this.s.windup/100,w=9+this.s.snap*.26,z=1-this.s.bounce*.0062;
+  if(touch){to.eh+=4;to.ew+=2}
+  for(const k of F){
+   const e=now-this.mt-DELAY[k],W=.05+.07*wind;let t=to[k];
+   if(e<0)t=this.from[k];else if(e<W&&k!='bl')t=this.from[k]-(to[k]-this.from[k])*wind*.55+(k=='eh'?9*wind:0);
+   spring(this.f[k],t,k[0]=='l'?w*1.25:k[0]=='m'?w*.85:w,k=='bl'?1:Math.max(.3,z),dt);
+  }
+  const l=look(),e=now-this.gt,hold=touch?1:e<.13+.06*(1-this.s.speed/100)?.9:1;
+  const dx=touch?0:Math.sin(now*1.7)*.5+Math.sin(now*4.3)*.22,dy=touch?0:Math.sin(now*1.3+2)*.4;
+  const gx=l.x*hold+dx,gy=l.y*hold+dy,gw=11+this.s.speed*.24,gz=Math.max(.24,1-this.s.bounce*.0085),lag=this.s.lag/100*.42;
+  spring(this.head,gx,gw*.55,.8,dt);spring(this.heady,gy,gw*.55,.8,dt);
+  for(let i=0;i<2;i++){
+   const lead=(i?1:-1)*this.dir,ww=gw*(1+lead*lag);                      // the eye on the side he turns to goes first
+   spring(this.ex[i],gx,ww,gz,dt);spring(this.ey[i],gy,ww,gz,dt);
+   const vx=this.ex[i].v,vy=this.ey[i].v;
+   spring(this.sq[i],clamp((Math.abs(vx)-Math.abs(vy)*1.1)/420,-.35,.42)*this.s.squash/100,38,.42,dt);   // jelly: overshoots as he stops
+  }
+  spring(this.tilt,tiltWant(m)+this.head.p*.14,11,.45+.3*(1-this.s.bounce/100),dt);
+  spring(this.heart,1,16,.25,dt);
+  const L=(m=='sleepy'?2.3:1)*(1.55-this.s.blink*.0095),a=.07*L,h=.025*L,o=.19*L;
+  for(let i=0;i<2;i++){const e=now-this.bs-i*.012;this.b[i]=!this.bs||e<0||e>a+h+o?0:e<a?(e/a)**2:e<a+h?1:(1-(e-a-h)/o)**2.4}
+ }});
+
+const N=Eyes(), L0=Eyes();                                        // yours, and what's on Buddy
+const oc=$('old').getContext('2d'),nc=$('new').getContext('2d'),tmp=document.createElement('canvas'),tc=tmp.getContext('2d');
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(clamp(v,0,255)))},${a})`,mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const rr=(g,x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)))};
+const ell=(g,x,y,a,b)=>{g.beginPath();g.ellipse(x,y,Math.max(.1,a),Math.max(.1,b),0,0,7)};
+const heart=(g,x,y,r)=>{g.beginPath();g.arc(x-r*.95,y,r,0,7);g.arc(x+r*.95,y,r,0,7);g.fill();g.beginPath();g.moveTo(x-r*1.9,y+r*.35);g.lineTo(x+r*1.9,y+r*.35);g.lineTo(x,y+r*2.3);g.fill()};
+function size(w,h,S){const s=S.shape;if(s==4){w*=.62;h=Math.max(4,h*.62)}if(s==7){w*=.72;h*=1.12}if(s==8){w*=1.25;h=Math.max(4,h*.7)}return[w,h]}
+const radius=(r,w,h,S)=>S.shape==1||S.shape==4?Math.min(w,h)/2:S.shape==6?Math.min(3,h/2):Math.min(r,w/2,h/2);
+function bob(){const m=cur();let b=Math.sin(now*1.6)*1.5;if(m=='excited')b-=Math.abs(Math.sin(now*11))*7;if(m=='happy'&&now-moodAt<.5)b-=Math.sin((now-moodAt)/.5*Math.PI)*8;return b}
+function pupil(g,cx,cy,w,h,lx,ly,sm,S){
+  const p=S.pupils,m=cur();if(!p||h<16)return;
+  const k=m=='surprised'?.7:m=='happy'||m=='excited'?1.15:m=='sleepy'?.9:1,q=sm?v=>v:Math.trunc,pr=Math.min(w,h)*(p==1?.2:p==3?.36:.34)*k;
+  const rx=p==3?Math.max(2.5,w*.1*k):pr,ry=Math.min(p==3?Math.min(h*.4,pr*1.2):pr,h/2-2);
+  const x=q(cx+clamp(lx*.45,-Math.max(0,w/2-rx-3),Math.max(0,w/2-rx-3))),y=q(cy+clamp(ly*.45,-Math.max(0,h/2-ry-3),Math.max(0,h/2-ry-3)));
+  g.fillStyle=pupilCol;ell(g,x,y,q(rx),q(p==3?ry:pr));g.fill();g.fillStyle='#f2f6f8';
+  const dot=(a,b,r)=>{ell(g,q(x+a),q(y+b),q(Math.max(1,r)),q(Math.max(1,r)));g.fill()};
+  if(p<3)dot(-pr*.35,-pr*.4,pr*.3);if(p==3)dot(0,-ry*.45,rx*.35);if(p==4){dot(-pr*.38,-pr*.42,pr*.34);dot(pr*.4,pr*.35,pr*.15)}
+}
+function mouth(g,f,mx,my,sl,sm,S){
+  const st=S.mouth;if(f.mw<=3||!st)return;const q=sm?v=>v:Math.trunc;
+  const ws=st==2?.6:1,half=f.mw/2*ws;
+  if(f.mo>.12){const rx=Math.max(st==2?4:6,f.mw*.32*ws),ry=(3+f.mo*10)*(st==2?.7:1),r4=v=>Math.round(v/4)*4;
+    if(st==4)g.fillRect(r4(mx-rx),r4(my-ry*.4),Math.max(4,r4(rx*2)),Math.max(4,r4(ry*1.6)));else{ell(g,q(mx),q(my+ry*.3),q(rx),q(ry));g.fill()}return}
+  const cat=u=>(f.mc>=-.15?1:-1)*(4.5*Math.abs(Math.sin(u*Math.PI))-1.5),yy=u=>my+(st==3?cat(u):f.mc*7*(1-u*u)-f.mc*2)+sl*u*.6;
+  if(st==4){for(let u=-1;u<=1.001;u+=.06)g.fillRect(Math.round((mx+u*half)/4)*4-2,Math.round(yy(u)/4)*4-2,4,4);return}
+  if(sm){g.lineWidth=st==2?3.4:4.4;g.lineCap='round';g.beginPath();for(let u=-1;u<=1.001;u+=.05)g.lineTo(mx+u*half,yy(u));g.stroke();return}
+  for(let u=-1;u<=1.001;u+=.06){ell(g,q(mx+u*half),q(yy(u)),2.2,2.2);g.fill()}
+}
+function drawOld(){
+  const S={shape:0,pupils:0,mouth:1},g=oc,f=O.f,C=[0,229,255],q=Math.trunc,m=cur();g.fillStyle='#000';g.fillRect(0,0,240,240);
+  const b=bob(),turn=clamp(O.x/24,-1,1),sep=46*(1-.1*Math.abs(turn)),ey=100+O.y+b;
+  if(m=='love'&&f.bl>.6){g.fillStyle='#ff3b6b';const s=15+Math.sin(now*7)*1.5;for(const d of[-1,1])heart(g,q(120+d*sep+O.x*1.25),q(ey-10),s)}
+  else for(const i of[0,1]){
+   const d=i?1:-1,sc=(i?f.rS:f.lS)*(1-d*.08*turn),cx=120+d*sep+O.x*1.25,cy=ey+d*O.tilt;
+   let w=f.ew*sc*O.sw*(1+O.bl*.18),h=f.eh*sc*(1-O.bl*.9)*O.sh;const pe=now-O.pop;
+   if(pe<.22){const k=Math.sin(pe/.22*Math.PI);h*=1+.09*k;w*=1-.04*k}
+   h=Math.max(4,h*(1+.012*Math.sin(now/.64)));[w,h]=size(w,h,S);
+   let x0=cx-w/2,y0=cy-h/2;g.fillStyle=rgb(C);
+   if(S.shape==5){ell(g,q(cx),q(cy),q(w/2),q(Math.max(2,h/2)));g.fill()}
+   else if(S.shape==3){w=Math.max(8,Math.round(w/8)*8);h=Math.max(8,Math.round(h/8)*8);x0=Math.round((cx-w/2)/2)*2;y0=Math.round((cy-h/2)/2)*2;g.fillRect(x0,y0,w,h)}
+   else{rr(g,q(x0),q(y0),q(w),q(h),q(radius(f.er*sc,w,h,S)));g.fill()}
+   if(f.lidB<=.6)pupil(g,cx,cy,w,h,O.x,O.y,false,S);
+   if(S.shape==2&&h>14&&!S.pupils){g.fillStyle='#f2f6f8';ell(g,q(x0+w*.32),q(y0+h*.3),q(Math.max(2,w*.13)),q(Math.max(2,w*.13)));g.fill();ell(g,q(x0+w*.64),q(y0+h*.56),q(Math.max(1,w*.06)),q(Math.max(1,w*.06)));g.fill()}
+   g.fillStyle='#000';
+   if(f.lidT>.01||Math.abs(f.lidA)>.5){const yl=y0+f.lidT*h,a=f.lidA*sc*(i?-1:1);for(let x=q(x0-3);x<x0+w+3;x++){const k=(x-x0+3)/(w+6),y=q(yl-a+2*a*k);g.fillRect(x,y0-30,1,Math.max(0,y-q(y0-30)))}}
+   if(f.lidB>.01){const ry=q(h*.62),rx=q(w*.8),c=q(y0+h-f.lidB*h+h*.62);for(let y=-ry;y<=ry;y++){const s=q(rx*Math.sqrt(1-(y/ry)**2));g.fillRect(q(cx)-s,c+y,2*s+1,1)}}
+  }
+  blush(g,f.bl,O.x*.5,b,q);g.fillStyle=rgb(C);mouth(g,f,120+O.x,152+b+O.y*.3,O.tilt,false,S);
+}
+function blush(g,k,x,b,q){if(k<.05)return;g.fillStyle=rgb([255,90,140],clamp(k,0,1)*.78);for(const d of[-72,72]){ell(g,q(120+d+x),q(146+b),15,7);g.fill()}}
+let f0=0;
+// ---- the 3.1 looks: glass, hologram, storybook (the same sums as looks.h)
+function cheeks(g,LK,k,x,b){
+  k=Math.min(1,k*1.4);if(k<.05)return;
+  for(const d of[-1,1]){const X=120+x+d*74.5,Y=160+b;
+    if(LK==1){g.strokeStyle=`rgba(255,90,140,${k})`;g.lineWidth=3.6;g.lineCap='round';for(const j of[-1,0,1]){g.beginPath();g.moveTo(X+j*10.3+3.6,Y-6.2);g.lineTo(X+j*10.3-3.6,Y+6.2);g.stroke()}continue}
+    g.save();g.translate(X,Y);g.scale(1,.5);const r=g.createRadialGradient(0,0,0,0,0,26);r.addColorStop(0,`rgba(255,90,140,${.95*k})`);r.addColorStop(.45,`rgba(255,90,140,${.6*k})`);r.addColorStop(1,'rgba(255,90,140,0)');g.fillStyle=r;g.beginPath();g.arc(0,0,26,0,7);g.fill();g.restore()}
+}
+function lookFill(_,tc,LK,C,G,cy,h){
+  const g=lookFill.g=tc.createLinearGradient(0,cy-h/2,0,cy+h/2),k=Math.min(1.3,G*2),W=[255,255,255];
+  const st=LK==0?[[0,mix(C,W,Math.min(1,.72*k))],[.28,mix(C,W,.16*k)],[.66,mix(C,[0,80,160],.18*k)],[1,mix(C,[0,40,90],Math.min(1,.55*k))]]:LK==1?[[0,mix(C,W,.12)],[1,mix(C,W,.12)]]:[[0,[185,217,230]],[.3,[244,252,255]],[1,[216,238,246]]];
+  for(const[o,c]of st)g.addColorStop(o,rgb(c));
+}
+function lookOver(tc,LK,C,cx,cy,w,h,x0,y0,W,H,ex,ey,f,S,i){
+  const s=S.shine/40,a=Math.min(1,.35+.65*s),z=.72+.28*Math.min(1.6,s),dot=(x,y,rx,ry,o,c='255,255,255',rot=0)=>{tc.fillStyle=`rgba(${c},${o})`;tc.beginPath();tc.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),rot,0,7);tc.fill()};
+  if(LK==1){tc.fillStyle='rgba(0,24,32,.38)';for(let y=Math.floor((cy-h)/3)*3;y<cy+h;y+=3)tc.fillRect(x0-2,y,W+4,1);return}
+  if(LK==0){
+    dot(cx,cy+h*.5,w*.42,h*.17,.5*Math.min(1,S.grad/50),mix(C,[255,255,255],.5).map(Math.round));
+    if(S.shine&&H>30&&f.lidT<.5){dot(cx-w*.2-ex*.4,cy-h*(.27-f.lidT*.62-Math.abs(f.lidA)*.007)-ey*.4,w*.17*z,H*.1*z,.95*a,undefined,-.42);if(f.lidB<.3)dot(cx+w*.24-ex*.3,cy+h*.2-ey*.3,w*.055*z,w*.055*z,.75*a);if(S.shape==2)dot(cx+w*.2-ex*.35,cy-h*.24-ey*.35,w*.06,w*.06,a)}
+    return}
+  if(h<24)return;
+  const R=Math.min(w,h)*.39,mX=Math.max(0,W/2-R*.8),mY=Math.max(0,H/2-R*.8),px=cx+clamp(ex*.7-(i?2:-2),-mX,mX),py=y0+H/2+4+clamp(ey*.8,-mY,mY),m=cur(),p=S.pupils,r=R*.52*(m=='surprised'?.66:m=='happy'||m=='excited'?1.12:1)*(p==1?.75:p==2?1.15:1);
+  const g=tc.createRadialGradient(px,py+R*.24,0,px,py+R*.24,R);g.addColorStop(0,rgb(mix(C,[255,255,255],.55)));g.addColorStop(.6,rgb(C));g.addColorStop(1,rgb(mix(C,[0,42,74],.6)));
+  tc.fillStyle=g;ell(tc,px,py,R,R);tc.fill();tc.fillStyle=pupilCol;ell(tc,px,py,p==3?Math.max(2.5,r*.34):r,p==3?r*1.35:r);tc.fill();
+  if(S.shine){const q=Math.min(1,.4+.6*s);dot(px-R*.37,py-R*.43,R*.3,R*.3,q);dot(px+R*.35,py+R*.39,R*.13,R*.13,q*.85);if(S.shape==2||p==4)dot(px+R*.42,py-R*.35,R*.14,R*.14,q*.8)}
+}
+function drawNew(g,N){
+  const S=N.s;if(!S)return;const s3=board=='s3',px=s3?466:240,K=px/240,C=rgbOf(S.colour),m=cur(),f={};for(const k of F)f[k]=N.f[k].p;
+  if(g.canvas.width!=px){g.canvas.width=g.canvas.height=px}
+  if(tmp.width!=px)tmp.width=tmp.height=px;
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,px,px);
+  const LK=faceLook,[MW,MH,MR]=[[1.066,1.073,1.18],[1.158,.944,1.03],[1.085,1.044,1.5],[1,1,1]][LK],EY=LK==3?100:103,MY=LK==3?152:160;
+  const b=bob(),hd=N.head.p,dep=S.depth/100,turn=clamp(hd/22,-1.1,1.1),ang=turn*dep*.62;
+  const R=LK==3?52:53.5,glow=s3?S.glow/100:0,love=m=='love'&&f.bl>.6;
+  g.setTransform(K,0,0,K,0,0);if(LK<3)cheeks(g,LK,f.bl,hd*.6,b);g.setTransform(1,0,0,1,0,0);
+  for(const i of[0,1]){
+   const d=i?1:-1;
+   const base=Math.asin(46/R*.62),X=R/.62*Math.sin(base*d+ang),persp=Math.cos(base*d+ang)/Math.cos(base);
+   const cx=120+X-Math.sin(ang)*R*.55+N.ex[i].p*1.05,cy=EY+N.ey[i].p+b+d*N.tilt.p-Math.abs(turn)*dep*1.5;
+   const sc=(i?f.rS:f.lS)*(1-d*.07*turn*dep*1.4),q=N.sq[i].p,bl=N.b[i];
+   tc.setTransform(1,0,0,1,0,0);tc.globalCompositeOperation='source-over';tc.clearRect(0,0,px,px);tc.setTransform(K,0,0,K,0,0);
+   if(love){tc.translate(cx,cy-10);tc.scale(1,1);tc.fillStyle='#ff3b6b';const s=15*N.heart.p*(1+.09*Math.max(0,Math.sin(now*6.5))**3);heart(tc,0,0,Math.max(4,s))}
+   else{
+    let w=f.ew*MW*sc*(.55+.45*persp)*(1+q)*(1+(LK==2?0:bl*.2)),h=f.eh*MH*sc/(1+q);h*=1+.014*Math.sin(now/.64);[w,h]=size(w,h,S);w=Math.max(6,w);h=Math.max(6,h);
+    const h2=LK==2?h:Math.max(4,h*(1-bl*.93)),top=cy-h/2+(h-h2)*.62;            // both lids meet a little below the middle
+    let x0=cx-w/2,y0=top,W=w,H=h2;
+    if(S.shape==3){const u=8;W=Math.max(u,Math.round(w/u)*u);H=Math.max(u,Math.round(h2/u)*u);x0=Math.round((cx-W/2)/2)*2;y0=Math.round((top+(h2-H)/2)/2)*2}
+    const G=S.grad/100,gr=tc.createLinearGradient(0,cy-h/2,0,cy+h/2);
+    gr.addColorStop(0,rgb(mix(C,[255,255,255],.34*G)));gr.addColorStop(.45,rgb(C));gr.addColorStop(1,rgb(mix(C,[C[0]*.35+20,C[1]*.45,C[2]*.8],.75*G)));
+    if(LK<3)lookFill(gr,tc,LK,C,G,cy,h);tc.fillStyle=LK<3?lookFill.g:gr;
+    if(S.shape==5)ell(tc,cx,y0+H/2,W/2,H/2);else if(S.shape==3){tc.beginPath();tc.rect(x0,y0,W,H)}else rr(tc,x0,y0,W,H,radius(Math.max(3,f.er)*MR*sc*(1+q*.5),W,H,S));
+    tc.fill();
+    tc.globalCompositeOperation='source-atop';
+    if(LK<3)lookOver(tc,LK,C,cx,cy,w,h,x0,y0,W,H,N.ex[i].p,N.ey[i].p,f,S,i);
+    if(LK!=2&&f.lidB<=.6)pupil(tc,cx,y0+H/2,W,H,N.ex[i].p*1.5,N.ey[i].p*1.5,true,S);
+    if(LK==3&&S.shine&&h2>16){                                                  // the light stays put in the room, so it slides the other way
+     const a=S.shine/100,hx=cx-w*.2-N.ex[i].p*.45,hy=cy-h*(.27-clamp(f.lidT,0,.6)*.75-Math.abs(f.lidA)*.006)-N.ey[i].p*.45;
+     tc.fillStyle=`rgba(255,255,255,${.25+.7*a})`;ell(tc,hx,hy,w*(.05+.085*a),h2*(.04+.065*a));tc.fill();
+     if(S.shape==2){ell(tc,cx+w*.16-N.ex[i].p*.3,cy+h*.08,w*.055,w*.055);tc.fill()}
+    }
+    tc.globalCompositeOperation='destination-out';tc.fillStyle='#000';
+    const cv=S.lid/100;
+    if(LK==2){f0=f.lidT;f.lidT=f.lidT+(1.02-f.lidT)*bl;tc.globalCompositeOperation='source-atop';tc.fillStyle=rgb(mix(C,[6,48,58],.72));tc.strokeStyle=rgb(mix(C,[6,48,58],.3));tc.lineWidth=5}
+    if(f.lidT>.01||Math.abs(f.lidA)>.4){                                 // top lid: slanted, and curved like skin over a ball
+     const yl=cy-h/2+f.lidT*h,a=f.lidA*sc*(i?-1:1),bulge=clamp(f.lidT*2.2+Math.abs(f.lidA)*.03,0,1)*cv*w*.17*(f.lidA>6?-.5:1),l=cx-w/2-4,r=cx+w/2+4;
+     tc.beginPath();tc.moveTo(l,cy-h);tc.lineTo(l,yl-a+bulge*.4);tc.quadraticCurveTo(cx,yl-bulge*1.2,r,yl+a+bulge*.4);tc.lineTo(r,cy-h);tc.fill();if(LK==2)tc.stroke();
+    }
+    if(LK==2){f.lidT=f0;tc.globalCompositeOperation='destination-out';tc.fillStyle='#000'}
+    if(f.lidB>.01){const ry=h*(.62-.1*cv),rx=w*(.8-.12*cv);ell(tc,cx,cy+h/2-f.lidB*h+ry,rx,ry);tc.fill()}
+   }
+   if(glow){g.save();g.shadowColor=love?'rgba(255,59,107,.9)':rgb(C,.9);g.shadowBlur=(6+34*glow)*K*.5;g.globalAlpha=.35+.65*glow;g.drawImage(tmp,0,0);g.restore()}
+   g.drawImage(tmp,0,0);
+  }
+  g.setTransform(K,0,0,K,0,0);
+  const id=v=>v;if(LK==3)blush(g,f.bl,hd*.6,b,id);g.fillStyle=g.strokeStyle=rgb(C);
+  if(glow){g.shadowColor=rgb(C,.8);g.shadowBlur=(3+14*glow)*K*.5}
+  mouth(g,f,120+hd*(.8+.5*dep),MY+b+N.heady.p*.35,N.tilt.p,true,S);g.shadowBlur=0;
+}
+const RATES=[['Full speed',1],['Slow motion',.2],['Paused',0]];
+let rate=matchMedia('(prefers-reduced-motion:reduce)').matches?2:0,last=0;
+function tick(dt){
+  const n=Math.max(1,Math.ceil(dt/.004));
+  if(now>nextSac&&!touch)saccade();
+  if(now>nextBlink&&!(cur()=='love'))blinkNow();
+  if(now>tiltN){tiltN=now+rnd(6,15);if(Math.random()<.35){tiltT=(Math.random()<.5?-1:1)*rnd(4,8);tiltU=now+rnd(1.2,2.8)}}
+  if(dt)O.step(Math.min(dt,.04));
+  for(let i=0;i<n&&dt;i++){now+=dt/n;N.s=S;L0.s=B;N.step(dt/n);L0.step(dt/n)}
+}
+function loop(t){
+  requestAnimationFrame(loop);
+  if(t-last<28)return;const dt=Math.min(.06,(t-last)/1000)*RATES[rate][1];last=t;
+  tick(dt);if(!$('eyes').classList.contains('solo'))B?drawNew(oc,L0):drawOld();drawNew(nc,N);
+}
+const keep=()=>{undo.push({...S});if(undo.length>60)undo.shift()};
+function panel(){
+  $('tabs').innerHTML=Object.keys(TABS).map(k=>`<button role="tab" id="tab-${k}" aria-selected="${k==tab}">${k}</button>`).join('');
+  $('panel').innerHTML=TABS[tab].map(([k,l,o])=>k=='colour'?`<div class="ctl"><label for="c-colour">${l}</label><div class="two"><select id="c-colour">${Object.keys(COL).concat(Object.values(COL).includes(S.colour)?[]:'Custom').map(n=>`<option${(COL[n]||S.colour)==S.colour?' selected':''}>${n}</option>`).join('')}</select><input type="color" id="c-pick" aria-label="Any colour" value="#${S.colour}"></div></div>`:o?`<div class="ctl"><label for="c-${k}">${l}</label><select id="c-${k}">${o.map((n,i)=>`<option value="${i}"${S[k]==i?' selected':''}>${n}</option>`).join('')}</select></div>`
+   :`<div class="ctl"><label for="c-${k}">${l}</label><input type="range" id="c-${k}" min="0" max="100" value="${S[k]}"${k=='glow'&&board=='c3'?' disabled':''}><output for="c-${k}">${k=='glow'&&board=='c3'?'S3':S[k]}</output></div>`).join('');
+  const p=Object.keys(PRESETS).find(n=>Object.entries(PRESETS[n]).every(([k,v])=>S[k]==v));
+  $('preset').innerHTML=Object.keys(PRESETS).concat(p?[]:'Custom').map(n=>`<option${n==(p||'Custom')?' selected':''}>${n}</option>`).join('');
+  $('reset').disabled=!undo.length;$('reset').style.opacity=undo.length?1:.45;
+}
+function moods(){$('moods').innerHTML=MOODS.map(([l,k])=>`<button id="m-${k}" aria-pressed="${k==mood}">${l}</button>`).join('')}
+$('moods').onclick=e=>{const k=e.target.id?.slice(2);if(!P[k])return;mood=k;moodAt=now;surprise=-9;moods();if(rate==2)setRate(0)};
+$('tabs').onclick=e=>{const k=e.target.id?.slice(4);if(TABS[k]){tab=k;panel();$('tab-'+k).focus()}};
+$('panel').addEventListener('pointerdown',e=>{if(e.target.type=='range')keep()});
+$('panel').addEventListener('keydown',e=>{if(e.target.type=='range'&&!e.repeat&&/Arrow|Page|Home|End/.test(e.key))keep()});
+let picking=false;
+$('panel').addEventListener('input',e=>{const k=e.target.id.slice(2);if(k=='pick'){if(!picking){keep();picking=true}S.colour=e.target.value.slice(1).toLowerCase();save();return}if(e.target.type!='range')return;S[k]=+e.target.value;e.target.nextElementSibling.textContent=S[k];save()});
+$('panel').addEventListener('change',e=>{const k=e.target.id.slice(2);if(k=='pick')picking=false;else if(k=='colour'){if(COL[e.target.value]){keep();S.colour=COL[e.target.value]}}else if(e.target.type!='range'){keep();S[k]=+e.target.value}save();const id=e.target.id;panel();$(id)?.focus()});
+$('preset').onchange=e=>{const p=PRESETS[e.target.value];if(p){keep();Object.assign(S,p);save();panel()}};
+$('reset').onclick=()=>{if(undo.length){S=undo.pop();save();panel()}};
+const setRate=r=>{rate=r;$('speed').textContent=RATES[r][0];$('speed').setAttribute('aria-pressed',r>0)};
+$('speed').onclick=()=>setRate((rate+1)%3);
+$('glance').onclick=()=>saccade(true);$('blinkb').onclick=blinkNow;
+$('poke').onclick=()=>{surprise=now;blinkNow()};
+$('solo').onclick=()=>{const s=$('eyes').classList.toggle('solo');$('solo').textContent=s?'Compare':'Yours only';$('solo').setAttribute('aria-pressed',s)};
+for(const c of[$('old'),$('new')]){
+  const at=e=>{const r=c.getBoundingClientRect();touch={x:(e.clientX-r.left)/r.width*240,y:(e.clientY-r.top)/r.height*240}};
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);at(e)};c.onpointermove=e=>{if(touch)at(e)};
+  c.onpointerup=c.onpointercancel=()=>{if(touch){sac={x:0,y:0};N.dir=0;N.gt=now;nextSac=now+1}touch=null};
+}
+const packed=()=>KEYS.map(k=>S[k]).join(',');
+const say=(t,ms=5000)=>{$('msg').textContent=t;clearTimeout(say.t);if(ms)say.t=setTimeout(()=>$('msg').textContent='',ms)};
+const query=()=>new URLSearchParams({v:packed(),shape:S.shape,pupils:S.pupils,mouth:S.mouth,colour:S.colour}).toString();
+function unpack(v){                                                      // {v:[..],shape,..} -> settings, or null if it isn't right
+  const n=(v.v||[]).map(Number),o={};if(n.length!=KEYS.length||n.some(x=>!(x>=0&&x<=100)))return null;
+  KEYS.forEach((k,i)=>o[k]=Math.round(n[i]));
+  for(const[k,m]of[['shape',8],['pupils',4],['mouth',4]]){const x=Number(v[k]);if(!(x>=0&&x<=m))return null;o[k]=Math.round(x)}
+  o.colour=String(v.colour).toLowerCase();return/^[0-9a-f]{6}$/.test(o.colour)?o:null;
+}
+let direct=false,addr='';
+async function hear(){
+  const r=await fetch('/api/eyes',{cache:'no-store'});if(!r.ok)throw 0;
+  const j=await r.json(),o=unpack(j);if(!o)throw 0;
+  B=o;board=j.board=='c3'?'c3':'s3';if(/^[0-9a-f]{6}$/.test(j.pupil))pupilCol='#'+j.pupil;faceLook=+j.look>=0&&+j.look<4?+j.look:0;$('oldcap').textContent='On Buddy now';
+}
+async function send(){
+  if($('send').getAttribute('aria-disabled')=='true')return;
+  $('send').setAttribute('aria-disabled',true);say('Sending...',0);
+  try{
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),12000),r=await fetch('/api/eyes',{method:'POST',headers:{'X-Buddy':'1'},body:new URLSearchParams(query()),signal:c.signal});clearTimeout(t);
+    if(!r.ok)throw new Error(await r.text());
+    await hear();say('Done. Buddy has your new look.');
+  }catch(e){say(e.name=='Error'&&e.message?e.message:"Buddy didn't answer. He may be busy fetching news: try again in a few seconds.",9000)}
+  $('send').removeAttribute('aria-disabled');
+}
+const okAddr=a=>/^[a-z0-9.-]{3,60}$/i.test(a)&&a.includes('.');
+function link(){if(!direct){if(addr){$('send').href=`http://${addr}/?${query()}`;$('send').target='_blank';$('send').rel='noopener'}else $('send').removeAttribute('href')}}
+$('send').addEventListener('pointerdown',link);
+$('send').addEventListener('keydown',e=>{link();if(!$('send').href&&(e.key=='Enter'||e.key==' ')){e.preventDefault();$('send').click()}});
+$('send').addEventListener('click',e=>{
+  if(direct){e.preventDefault();send();return}
+  link();if(!addr){e.preventDefault();$('where').hidden=false;$('addr').focus();return}
+  say('Opening Buddy. Your phone needs to be on the same Wi-Fi as him.',9000);
+});
+$('where').addEventListener('submit',e=>{e.preventDefault();const a=$('addr').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  if(!okAddr(a)){say('That should look like 192.168.1.42');return}
+  addr=a;try{localStorage.setItem('buddy-addr',a)}catch(e){}$('where').hidden=true;link();say('Saved. Now tap Send to Buddy.')});
+async function start(){
+  try{addr=localStorage.getItem('buddy-addr')||''}catch(e){}if(!okAddr(addr))addr='';$('addr').value=addr;
+  if(location.protocol=='http:'){
+    try{
+      await hear();direct=true;$('home').hidden=false;
+      const q=new URLSearchParams(location.search),o=q.has('v')?unpack({v:q.get('v').split(','),shape:q.get('shape'),pupils:q.get('pupils'),mouth:q.get('mouth'),colour:q.get('colour')}):null;
+      if(q.has('v'))history.replaceState(null,'','/eyes');
+      S=o||{...B};panel();if(o)send();
+    }catch(e){say("Couldn't read Buddy's settings. Pull down to reload.",0)}
+  }
+  link();
+}
+moods();panel();setRate(rate);requestAnimationFrame(loop);start();
+}
+</script>
+</body>
+</html>

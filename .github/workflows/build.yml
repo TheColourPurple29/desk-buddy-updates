@@ -1,0 +1,57 @@
+# Builds Buddy for both boards whenever his code changes. On the main branch, a new version number is also put out for him.
+name: Build Buddy
+on:
+  push:
+    paths: ["Desk_Buddy_C3/**", "tools/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Get the board support and libraries
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@2.0.14
+          arduino-cli lib install TFT_eSPI@2.5.43 ArduinoJson@7.4.2
+          pip install --quiet pyserial
+          LIB="$(arduino-cli config get directories.user)/libraries/TFT_eSPI"
+          cp Desk_Buddy_C3/TFT_eSPI_Setup.h "$LIB/User_Setup.h"
+      - name: Build for the C3
+        run: arduino-cli compile --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashMode=dio,FlashSize=4M" --output-dir out/c3 Desk_Buddy_C3
+      - name: Build for the S3
+        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB,FlashSize=16M,PSRAM=opi" --output-dir out/s3 Desk_Buddy_C3
+      - name: Check them
+        run: |
+          BOOT="$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/2.0.14/tools/partitions/boot_app0.bin"
+          for b in c3 s3; do
+            mkdir -p ready/$b
+            cp out/$b/Desk_Buddy_C3.ino.bin ready/$b/app.bin
+            cp out/$b/Desk_Buddy_C3.ino.bootloader.bin ready/$b/bootloader.bin
+            cp out/$b/Desk_Buddy_C3.ino.partitions.bin ready/$b/partitions.bin
+            cp "$BOOT" ready/$b/boot_app0.bin
+          done
+          python3 tools/publish.py ready --check
+      - uses: actions/upload-artifact@v4
+        with: { name: buddy, path: ready, retention-days: 14 }
+      - name: Put it out for Buddy
+        if: github.ref == 'refs/heads/main'
+        id: pub
+        run: python3 tools/publish.py ready
+      - name: Save
+        if: steps.pub.outputs.new
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A buddy.json buddy-s3.json docs
+          git commit -m "Desk Buddy ${{ steps.pub.outputs.new }}"
+          git pull --rebase origin main
+          git push
