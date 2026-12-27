@@ -1,0 +1,50 @@
+{
+  "name": "Desk Buddy",
+  "version": "3.5",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [
+        {
+          "path": "firmware/c3/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "firmware/c3/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "firmware/c3/boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "firmware/c3/Desk_Buddy_C3-3.5.bin",
+          "offset": 65536
+        }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "firmware/s3/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "firmware/s3/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "firmware/s3/boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "firmware/s3/Desk_Buddy_S3-3.5.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}
