@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Desk Buddy</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#16282c;font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#106b70;color:#fff;padding:40px 20px 36px;text-align:center}header svg{width:150px;height:150px;display:block;margin:0 auto 16px}
+h1{margin:0;font-size:2rem;line-height:1.2}header p{margin:8px 0 0}
+main{max-width:620px;margin:auto;padding:28px 20px 60px}h2{color:#106b70;font-size:1.25rem;margin:36px 0 8px}ol,ul{padding-left:24px;margin:8px 0}li{margin:8px 0}
+.go{display:block;width:100%;border:0;border-radius:12px;background:#c83a28;color:#fff;font-family:inherit;font-size:1.2rem;font-weight:700;line-height:1;padding:20px;cursor:pointer;margin:24px 0 8px}.go:focus-visible{outline:3px solid #16282c;outline-offset:3px}
+.box{background:#e8f0ef;border-radius:12px;padding:16px 18px;margin:16px 0}.box p{margin:0}
+</style></head><body>
+<header><svg viewBox="0 0 150 150" role="img" aria-label="Buddy's face"><circle cx="75" cy="75" r="75" fill="#000"/><g fill="#00e5ff"><rect x="32" y="42" width="32" height="44" rx="12"/><rect x="86" y="42" width="32" height="44" rx="12"/></g><g fill="#fff"><ellipse cx="43" cy="53" rx="5" ry="6"/><ellipse cx="97" cy="53" rx="5" ry="6"/></g><path d="M64 102q11 10 22 0" fill="none" stroke="#00e5ff" stroke-width="5" stroke-linecap="round"/></svg>
+<h1>Install Desk Buddy</h1><p id="v">For a new board, or one that won't update by itself</p></header>
+<main>
+<div class="box" id="no" hidden><p><b>This page needs Chrome or Edge on a computer.</b> It can't install from this browser or from a phone.</p></div>
+<ol>
+<li>Plug Buddy into your computer with a USB-C cable that carries data, not just charging.</li>
+<li>Close the Arduino IDE if it's open, because only one program can use the cable.</li>
+<li>Press <b>Install</b>, pick the new port in the list (often "USB JTAG/serial"), then <b>Connect</b>.</li>
+<li>Follow the steps. It works out which board you have.</li>
+</ol>
+<div class="box"><p><b>If this Buddy already has a life, leave "Erase device" unticked.</b> Ticking it wipes his memories, age, tricks and settings. For a brand-new board, tick it.</p></div>
+<esp-web-install-button manifest="manifest.json"><button class="go" slot="activate">Install</button><span slot="unsupported"></span><span slot="not-allowed"></span></esp-web-install-button>
+<h2>If it won't connect</h2>
+<ul><li>Hold the board's <b>BOOT</b> button, unplug the cable and plug it back in, then let go. Try again.</li><li>When it's finished, unplug him and plug him back in to start him up.</li></ul>
+<h2>What happens next</h2>
+<p>He starts up and asks for your Wi-Fi on his own screen. After that he updates himself, and you won't need this page again.</p>
+<h2>Which boards</h2>
+<ul><li>ESP32-2424S012C (ESP32-C3, 1.28 inch round)</li><li>Waveshare ESP32-S3-Touch-AMOLED-1.75</li></ul>
+</main>
+<script>
+if(!('serial' in navigator)){document.getElementById('no').hidden=false;document.querySelector('esp-web-install-button').hidden=true}
+fetch('manifest.json').then(r=>r.json()).then(m=>{document.getElementById('v').textContent='Version '+m.version+'. For a new board, or one that won\'t update by itself'}).catch(()=>{});
+</script></body></html>
