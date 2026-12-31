@@ -226,15 +226,6 @@ void memoBrain(uint32_t now) {
 
 // ---------------------------------------------------------------- drawing ---
 // His face, small: drawn first, on an empty page, then the rest goes on top.
-static void miniFace(Mood m, float z, float y, float ox, float t, float lx = 0, float ly = 0, float lids = -1) {
-  Pose was = poseTake(); const float z0 = fcZ, y0 = fcY, fz = formZ, ed = eyeDrop, px = pageX; const uint32_t tint = petTint;
-  poseCalm(); face = PRESETS[m]; mood = m; if (lids >= 0) face.lidT = lids;
-  for (int i = 0; i < 2; i++) { eyeX[i].p = lx; eyeY[i].p = ly; eyeBlink[i] = was.b[i]; }
-  lookX = lx; lookY = ly; headX.p = lx * 0.6f; formZ = 1; eyeDrop = 0; petTint = 0; pageX = ox;
-  drawFace(t);
-  poseSet(was); fcZ = z; fcY = y; camMove(ox, COL_BG);
-  fcZ = z0; fcY = y0; formZ = fz; eyeDrop = ed; petTint = tint; pageX = px; aOx = ox; spr.setTextDatum(MC_DATUM); epBegin();
-}
 static void voiceBars(uint32_t c, const float* h, int newest) {      // 48 bars round the rim
   for (int i = 0; i < 48; i++) {
     const float a = i * TWO_PI / 48 - HALF_PI, v = h ? h[(newest - i + 96) % 48] : 0, r = 223, l = 3 + 34 * v;

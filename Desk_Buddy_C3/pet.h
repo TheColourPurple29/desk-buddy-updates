@@ -294,14 +294,14 @@ enum SetItem : uint8_t { SI_WIFI, SI_UPDATES, SI_LAB, SI_SPORTS, SI_BATTERY, SI_
                          SI_GAMES, SI_MEMCHAT, SI_ASKS, SI_FOCUS, SI_SHORT, SI_LONG, SI_EVERY,
                          SI_CLOCK, SI_CHOME, SI_CSKIN, SI_CWX, SI_C24, SI_TIMERPG, SI_NAME, SI_EYE, SI_STYLE, SI_MOUTH, SI_MOTION, SI_PUPILS, SI_PUPILCOL, SI_BG, SI_ACC, SI_CRT, SI_LOOK, SI_FEEL, SI_TURN, SI_FEELCHK, SI_BOARD, SI_CHAR, SI_RESTART,
                          SI_WATER, SI_MOVE, SI_GRASS, SI_SPEECH, SI_BRIGHT, SI_HW, SI_VOL, SI_COUNT };
-void hwOpen(); void hwTap(int16_t x, int16_t y); void hwLong(); void drawHw(float ox, float t); int volNow(); void volNext();      // (hwcheck.h, S3 only)
+void hwOpen(); void hwTap(int16_t x, int16_t y); void hwLong(); void drawHw(float ox, float t); int volNow(); void quickOpen(uint8_t what);      // (hwcheck.h, S3 only)
 static const char* SET_LABELS[SI_COUNT] = { "Wi-Fi", "Updates", "Eye lab", "My sports", "Battery", "Pet mode", "Difficulty", "Pace", "Growing up", "Quick hatch", "Feeding", "Cleaning",
                                             "Bedtime", "Training", "Game level", "Memory chat", "Asks for things",
                                             "Focus length", "Short break", "Long break", "Long break after",
                                             "Clock page", "Clock as home", "Clock style", "Weather on it", "24-hour time",
                                             "Stopwatch page", "Name", "Eye colour", "Eye style", "Mouth", "Movement", "Pupils",
                                             "Pupil colour", "Background", "Accessory", "Old TV effect", "Look", "Feels movement", "Screen turns", "Movement check", "Scoreboard", "Character", "Start over",
-                                            "Drink water", "Move", "Touch grass", "Speech bubbles", "Brightness", "Hardware check", "Volume" };
+                                            "Drink water", "Move", "Touch grass", "Speech bubbles", BUDDY_S3 ? "Volume and light" : "Brightness", "Hardware check", "Volume" };
 static const uint32_t EYE_PRESETS[] = { 0x00E5FF, 0xFFFFFF, 0x7CFF6B, 0xFFB000, 0xFF7EC8, 0xB48CFF, 0xFF5A4A };
 static const char* EYE_PRESET_NAMES[] = { "Cyan", "White", "Green", "Amber", "Pink", "Purple", "Red" };
 static const char* LOOK_NAMES[]  = { "Glass", "Hologram", "Storybook", "Original" };
@@ -424,8 +424,9 @@ void setChange(uint8_t i) {
 #if BUDDY_S3
     case SI_FEELCHK: movesCheckStart(); return;
     case SI_HW:      hwOpen(); return;
-    case SI_VOL:     volNext(); return;
 #endif
+    case SI_BRIGHT:  quickOpen(0); return;                    // (quick.h: volume and brightness)
+    case SI_VOL:     quickOpen(1); return;
     default: return;
   }
   settingsChangedHere();

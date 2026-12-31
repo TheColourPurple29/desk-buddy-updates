@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.6.1"
+#define DESK_BUDDY_VERSION "3.7"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -1537,6 +1537,7 @@ void onPageLongPress() {
   else if (page == PG_MUSIC) relayForce = true;
 }
 
+extern bool quickOn; void quickTouch(bool down, int16_t x, int16_t y); void quickOpen(uint8_t what); void quickBrain(); static bool quickCan();      // (quick.h)
 #if BUDDY_S3
 static volatile bool tpEvent = false;
 static void IRAM_ATTR tpISR() { tpEvent = true; }           // the touch chip pulls its wire low when there's news
@@ -1556,6 +1557,7 @@ void touchUpdate() {
 #if BUDDY_S3
   if (mvCheck) { movesCheckTouch(down); touching = false; return; }          // the movement check is showing
 #endif
+  if (quickOn) { quickTouch(down, x, y); touching = pendingTap = false; return; }             // volume and brightness are showing
   bool onFace = (page == PG_FACE && !pageAnimStart);
 
   if (down) {
@@ -1585,7 +1587,8 @@ void touchUpdate() {
     touching = false;
     uint32_t dur = now - tStart;
     int dx = tX - tStartX, dy = tY - tStartY;
-    if (!onFace && tTravel >= 30 && !tLongFired && gameLift(tX, tStartY, dx, dy)) pendingTap = false;
+    if (tStartY < 58 && dy > 50 && dy > abs(dx) * 1.5f && dur < 900 && !tLongFired && quickCan()) { pendingTap = false; quickOpen(0); }      // down from the top
+    else if (!onFace && tTravel >= 30 && !tLongFired && gameLift(tX, tStartY, dx, dy)) pendingTap = false;
     else if (!tLongFired && !tPetFired && dur < 800 && abs(dx) > 60 && abs(dx) > abs(dy) * 1.5f) {
       pendingTap = false;
       onSwipe(dx < 0 ? -1 : 1);
@@ -2994,6 +2997,7 @@ void drawMessageCard() {
 #include "sound.h"                                             // (these three do nothing on the C3)
 #include "memos.h"
 #include "hwcheck.h"
+#include "quick.h"                                             // volume and brightness
 // Safety check: an update on GitHub is public, so it must not carry your Wi-Fi password.
 constexpr bool sameText(const char* a, const char* b) { return *a == *b && (*a == 0 || sameText(a + 1, b + 1)); }
 static_assert(sameText(UPDATE_BASE, "") || sameText(WIFI_PASSWORD, "YOUR_WIFI_PASSWORD"),
@@ -3137,6 +3141,7 @@ void render() {
   if (movesDark() && !blNow) return;                         // face down: nothing to see, so don't draw it
 #endif
   if (portalOn && millis() > portalHideUntil) { drawSetupCard(); spr.pushSprite(0, 0); return; }
+  if (quickOn) { drawQuick(t); crtApply(); spr.pushSprite(0, 0); return; }
   float k = pageAnimK();
   if (cardUntil && millis() >= cardUntil) cardUntil = 0;
   if (k >= 1 && page == PG_FACE && msgVisible()) {
@@ -4294,6 +4299,7 @@ void loop() {
 
   const uint32_t restT = micros();
   canvasBrain(now);
+  quickBrain();
 #if BUDDY_S3
   batteryBrain(now);
   sndBrain(now); memoBrain(now); hwBrain(now);

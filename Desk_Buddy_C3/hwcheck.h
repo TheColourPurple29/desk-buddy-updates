@@ -150,7 +150,6 @@ void hwBrain(uint32_t now) {
 }
 
 int volNow() { sndReady(); return sndVol; }
-void volNext() { sndReady(); sndSetVol((sndVol + 1) % 6); if (sndVol) sndTune(); else sndStop(); }      // each tap: one louder, with a tune to judge it by
 
 // ---------------------------------------------------------------- drawing ---
 static void hwIcon(uint8_t i, float x, float y, uint32_t c) {
