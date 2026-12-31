@@ -350,7 +350,7 @@ function play(){
   ${F.length<6?`<form data-form="feed"><label class="sr" for="src">Topic or feed address</label><input id="src" placeholder="Topic or feed address" autocomplete="off" autocapitalize="off"><button class="btn teal">Add</button></form><p class="note">Type a topic, like Fremantle Dockers, or paste a feed address that starts with https://</p>`:'<p class="note">Six is the most he can read. Remove one to add another.</p>'}</section></main>`;
 }
 function home(){
-  return`<header><img alt="" width="92" height="92" style="border-radius:50%" src="${svgWrap('0 0 240 240',faceArt(look(S)))}"><div style="flex:1"><h1 style="font-size:26px">${esc(S.name)}</h1><p>Connected, version ${esc(S.v)}</p></div></header><main><div class="tiles">${TILES.map(([k,n,d,c,i])=>`<button class="tile" data-go="${k}">${svg(i,c)}<span><b>${n}</b><small>${esc(typeof d=='function'?d():d)}</small></span></button>`).join('')}</div></main>`;
+  return`<header><img alt="" width="92" height="92" style="border-radius:50%" src="${svgWrap('0 0 240 240',faceArt(look(S)))}"><div style="flex:1"><h1 style="font-size:26px">${esc(S.name)}</h1><p>Connected, version ${esc(S.v)}</p></div></header><main><div class="tiles">${TILES.map(([k,n,d,c,i])=>`<button class="tile" data-go="${k}">${svg(i,c)}<span><b>${n}</b><small>${esc(typeof d=='function'?d():d)}</small></span></button>`).join('')}</div>${D.board=='s3'?'<p class="note"><a href="/memos">Voice memos</a> open here after you tap the phone button on Buddy\'s Memos page.</p>':''}</main>`;
 }
 function draw(keep){
   const y=scrollY,f=document.activeElement,id=f&&f.id,ds=f&&{...f.dataset};

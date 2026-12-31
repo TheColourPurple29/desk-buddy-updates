@@ -1,7 +1,7 @@
-"""Turn the two web pages into the compressed copies inside Buddy. Only needed if you change a page."""
+"""Turn the web pages into the compressed copies inside Buddy. Only needed if you change a page."""
 import gzip, os
 here = os.path.dirname(os.path.abspath(__file__))
-for page, header, name in (("phone.html", "phone_page.h", "PHONE_PAGE"), ("eye_lab.html", "eyelab_page.h", "EYELAB_PAGE")):
+for page, header, name in (("phone.html", "phone_page.h", "PHONE_PAGE"), ("eye_lab.html", "eyelab_page.h", "EYELAB_PAGE"), ("memos.html", "memo_page.h", "MEMO_PAGE")):
     z = gzip.compress(open(os.path.join(here, page), "rb").read(), 9, mtime=0)
     with open(os.path.join(here, "..", "Desk_Buddy_C3", header), "w", encoding="utf-8") as f:
         f.write("// %s, compressed. Made from the page in the Web_page_source folder - edit that, not this.\n" % page)

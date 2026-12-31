@@ -1,4 +1,4 @@
-# Desk Buddy 3.5.2: install and update guide
+# Desk Buddy 3.6: install and update guide
 
 **Already have a Buddy?** Go to **"Updating"** just below.
 **Setting up from nothing?** Skip to **"Full install"**.
@@ -25,14 +25,49 @@ Do this once, and he'll manage by himself after that.
 **Or by USB, from Chrome or Edge on your PC:** open https://thecolourpurple29.github.io/desk-buddy-updates/ and follow the steps.
 **Leave "Erase device" unticked**, or his memories go.
 
-**You should see:** System > Updates shows **3.5.2**, and the Care page has Buddy in his room with rings all round him. His age,
+**You should see:** System > Updates shows **3.6**, and the Care page has Buddy in his room with rings all round him. His age,
 tricks, settings, memories and best scores are all kept. If he's grown up, he'll be wearing his new look.
 
-**Skipped a version?** That's fine, 3.5 has everything in it. Each version has its own section below.
+**Skipped a version?** That's fine, 3.6 has everything in it. Each version has its own section below.
 
 **On something older than 2.7?** Use the USB way above.
 
 ---
+
+## New in 3.6: voice memos and a hardware check (S3 board only)
+
+The older round C3 board has no speaker, microphone or motion sensor, so nothing changes there.
+
+### Voice memos
+Swipe to the **Memos** page. It looks like a little tape deck.
+
+1. Tap the big **red button** and talk. Buddy listens while the tape turns.
+2. Tap it again to stop. It's saved straight away, and swiping away saves it too.
+3. Tap the **list button** to see your memos. Tap one to play it, and tap again to pause.
+4. To delete one, play it, tap the **bin**, then say yes.
+
+- He keeps up to 60 memos, about 20 minutes altogether, and up to 5 minutes each.
+- They stay on Buddy. Nothing is sent to the internet.
+
+**To save or name them on your phone:** tap the **phone button** on the Memos page and scan the code. Your phone needs to be on
+the same Wi-Fi. For the next 15 minutes you can play, download, rename and delete them there. **Anyone on your Wi-Fi could open
+that page during those 15 minutes**, and then it locks again.
+
+### Hardware check: "How am I working?"
+Go to Settings > System > **Hardware check**. Tap any part to test it:
+
+| Test | What you do |
+|---|---|
+| **Screen** | Look for dots that are stuck, or colours that look wrong |
+| **Touch** | Rub out all the spots with your finger |
+| **Motion** | Sit him flat and still to set his level, then tip him to try it |
+| **Speaker** | Listen to a tune and set the volume |
+| **Microphone** | Watch the bars move as you talk, then hear yourself played back |
+| **Battery** | See whether he can find one, and how full it is |
+| **Wi-Fi** | See how strong the signal is where he sits |
+| **Speed** | See how many pictures a second he manages |
+
+**Volume** has its own line in Settings > System too.
 
 ## New in 3.5.2: faster on the S3
 

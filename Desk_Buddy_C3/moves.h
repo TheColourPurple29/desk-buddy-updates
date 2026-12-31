@@ -169,7 +169,7 @@ void movesUpdate(float dt) {
   if (!mvAngOK && mvPlane > 0.7f && mvEnv < FEEL_STILL) { mvDown = atan2f(gy, gx); mvAngOK = true; }       // not checked yet: this must be up
   if (mvPlane > 0.3f) mvPhi = wrap180(mvZ * (atan2f(gy, gx) - mvDown) * RAD_TO_DEG);
   if (mvCheck) return;
-  if (mazeOn()) { mvCandAt = mvSideAt = mvQuietAt = now; mvBurst = mvHeld = false; mvFallAt = mvFlatAt = 0; shakeLevel = 0; if (mx != MX_NONE) mxGo(MX_NONE); return; }      // tilting is the game: no turning the picture
+  if (mazeOn() || hwHolds()) { mvCandAt = mvSideAt = mvQuietAt = now; mvBurst = mvHeld = false; mvFallAt = mvFlatAt = 0; shakeLevel = 0; if (mx != MX_NONE) mxGo(MX_NONE); return; }      // tilting is the game: no turning the picture
 
   // ---- which way up?
   if (!mvAngOK) { mvCand = 0; }

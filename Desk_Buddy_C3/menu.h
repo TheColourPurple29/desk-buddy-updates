@@ -23,7 +23,7 @@ static const uint8_t MG_CLOCK[] = { SI_CLOCK, SI_CHOME, SI_CSKIN, SI_CWX, SI_C24
 static const uint8_t MG_PLAY[]  = { SI_SPORTS, SI_BOARD, SI_GAMES };
 static const uint8_t MG_SYS[]   = { SI_WIFI, SI_UPDATES, SI_BRIGHT,
 #if BUDDY_S3
-                                    SI_BATTERY, SI_FEEL, SI_TURN, SI_FEELCHK,
+                                    SI_VOL, SI_HW, SI_BATTERY, SI_FEEL, SI_TURN, SI_FEELCHK,
 #endif
 };
 // Icons: strokes in a 24 x 24 box. 99 = lift the pen; 98, x, y, r = a circle.
@@ -70,7 +70,7 @@ static const uint16_t* menuNums(uint8_t si, uint8_t& n) {
   #undef MN
 }
 static bool menuIsLook(uint8_t si) { return si == SI_LOOK || si == SI_CHAR || si == SI_BOARD || si == SI_EYE || si == SI_STYLE || si == SI_PUPILS || si == SI_PUPILCOL || si == SI_MOUTH || si == SI_MOTION || si == SI_BG || si == SI_ACC || si == SI_CRT || si == SI_CSKIN; }
-static bool menuIsOpen(uint8_t si) { return si == SI_WIFI || si == SI_UPDATES || si == SI_LAB || si == SI_SPORTS || si == SI_NAME || si == SI_BATTERY || si == SI_FEELCHK || si == SI_RESTART; }
+static bool menuIsOpen(uint8_t si) { return si == SI_WIFI || si == SI_UPDATES || si == SI_LAB || si == SI_SPORTS || si == SI_NAME || si == SI_BATTERY || si == SI_FEELCHK || si == SI_RESTART || si == SI_HW || si == SI_VOL; }
 
 static uint8_t menuCount(uint8_t si) {
   uint8_t n;

@@ -16,6 +16,7 @@
 
 void settingsInto(JsonObject d);                            // (both are further down the main sketch)
 void cfgApply(JsonObject c, bool fromPhone);
+void memoRoutes();                                          // memos.h
 
 static WebServer* lab = nullptr;
 static uint8_t labBits[256], labN = 0;
@@ -191,6 +192,9 @@ void labBrain() {                                                           // m
     lab->on("/api/all", HTTP_POST, labAllPost);
     lab->on("/api/eyes", HTTP_GET, labGet);
     lab->on("/api/eyes", HTTP_POST, labPost);
+#if BUDDY_S3
+    memoRoutes();
+#endif
     lab->onNotFound([]() { lab->send(404, "text/plain", "Not here"); });
     lab->begin();
     labOn = true;

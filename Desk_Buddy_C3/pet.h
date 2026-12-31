@@ -58,7 +58,7 @@ uint32_t petSaveAt = 0, petCheckAt = 0;
 uint8_t  petTrickShow = 0;                   // which trick he's showing off (activity A_TRICK)
 
 // care-page state
-enum CareMode : uint8_t { CM_MENU, CM_TRAIN, CM_STATS, CM_SETTINGS, CM_NAME, CM_MEMORIES, CM_WIFI, CM_UPDATES, CM_SPORTS, CM_LAB, CM_FOOD, CM_BOOKS, CM_DIARY, CM_LIKES };
+enum CareMode : uint8_t { CM_MENU, CM_TRAIN, CM_STATS, CM_SETTINGS, CM_NAME, CM_MEMORIES, CM_WIFI, CM_UPDATES, CM_SPORTS, CM_LAB, CM_FOOD, CM_BOOKS, CM_DIARY, CM_LIKES, CM_HW };
 uint8_t  careMode = CM_MENU, careIdx = 0;
 uint32_t careMsgUntil = 0;
 char     careMsg[48] = "";
@@ -293,14 +293,15 @@ void careDo(uint8_t a) {
 enum SetItem : uint8_t { SI_WIFI, SI_UPDATES, SI_LAB, SI_SPORTS, SI_BATTERY, SI_PET, SI_DIFF, SI_PACE, SI_GROWTH, SI_HATCH, SI_FEED, SI_CLEAN, SI_SLEEP, SI_TRAIN,
                          SI_GAMES, SI_MEMCHAT, SI_ASKS, SI_FOCUS, SI_SHORT, SI_LONG, SI_EVERY,
                          SI_CLOCK, SI_CHOME, SI_CSKIN, SI_CWX, SI_C24, SI_TIMERPG, SI_NAME, SI_EYE, SI_STYLE, SI_MOUTH, SI_MOTION, SI_PUPILS, SI_PUPILCOL, SI_BG, SI_ACC, SI_CRT, SI_LOOK, SI_FEEL, SI_TURN, SI_FEELCHK, SI_BOARD, SI_CHAR, SI_RESTART,
-                         SI_WATER, SI_MOVE, SI_GRASS, SI_SPEECH, SI_BRIGHT, SI_COUNT };
+                         SI_WATER, SI_MOVE, SI_GRASS, SI_SPEECH, SI_BRIGHT, SI_HW, SI_VOL, SI_COUNT };
+void hwOpen(); void hwTap(int16_t x, int16_t y); void hwLong(); void drawHw(float ox, float t); int volNow(); void volNext();      // (hwcheck.h, S3 only)
 static const char* SET_LABELS[SI_COUNT] = { "Wi-Fi", "Updates", "Eye lab", "My sports", "Battery", "Pet mode", "Difficulty", "Pace", "Growing up", "Quick hatch", "Feeding", "Cleaning",
                                             "Bedtime", "Training", "Game level", "Memory chat", "Asks for things",
                                             "Focus length", "Short break", "Long break", "Long break after",
                                             "Clock page", "Clock as home", "Clock style", "Weather on it", "24-hour time",
                                             "Stopwatch page", "Name", "Eye colour", "Eye style", "Mouth", "Movement", "Pupils",
                                             "Pupil colour", "Background", "Accessory", "Old TV effect", "Look", "Feels movement", "Screen turns", "Movement check", "Scoreboard", "Character", "Start over",
-                                            "Drink water", "Move", "Touch grass", "Speech bubbles", "Brightness" };
+                                            "Drink water", "Move", "Touch grass", "Speech bubbles", "Brightness", "Hardware check", "Volume" };
 static const uint32_t EYE_PRESETS[] = { 0x00E5FF, 0xFFFFFF, 0x7CFF6B, 0xFFB000, 0xFF7EC8, 0xB48CFF, 0xFF5A4A };
 static const char* EYE_PRESET_NAMES[] = { "Cyan", "White", "Green", "Amber", "Pink", "Purple", "Red" };
 static const char* LOOK_NAMES[]  = { "Glass", "Hologram", "Storybook", "Original" };
@@ -375,6 +376,10 @@ const char* setValue(uint8_t i, char* buf, size_t n) {
     case SI_FEEL:   return ST.moves ? "On" : "Off";
     case SI_TURN:   return ST.turn ? "On" : "Off";
     case SI_FEELCHK: return "Start";
+#if BUDDY_S3
+    case SI_HW:     return "Start";
+    case SI_VOL:    if (!volNow()) return "Off"; snprintf(buf, n, "%d of 5", volNow()); return buf;
+#endif
     case SI_BOARD:  { extern const char* boardLabel(); return boardLabel(); }
     case SI_RESTART: return "New egg";
     case SI_WATER:  return minsText(ST.waterMin, buf, n);
@@ -418,6 +423,8 @@ void setChange(uint8_t i) {
     case SI_TURN:    ST.turn = !ST.turn; break;
 #if BUDDY_S3
     case SI_FEELCHK: movesCheckStart(); return;
+    case SI_HW:      hwOpen(); return;
+    case SI_VOL:     volNext(); return;
 #endif
     default: return;
   }
@@ -519,6 +526,10 @@ bool petTap(int16_t x, int16_t y) {
       sportsTap(x, y); return true;
     case CM_LAB:
       labUiClose(); return true;
+#if BUDDY_S3
+    case CM_HW:
+      hwTap(x, y); return true;
+#endif
     case CM_MEMORIES: {
       int total = 2 + memEventCount();
       memIdx = (z == 0) ? (memIdx + total - 1) % total : (memIdx + 1) % total;
@@ -535,6 +546,9 @@ bool petLongPress() {
   if (careMode == CM_UPDATES) { updLong(); return true; }
   if (careMode == CM_SPORTS) { sportsUiClose(); return true; }
   if (careMode == CM_LAB) { labUiClose(); return true; }
+#if BUDDY_S3
+  if (careMode == CM_HW) { hwLong(); return true; }
+#endif
   if (careMode == CM_DIARY || careMode == CM_LIKES || careMode == CM_MEMORIES) { careMode = CM_BOOKS; return true; }
   if (careMode == CM_NAME) careMode = CM_SETTINGS;      // hold = cancel
   else if (careMode == CM_MENU) menuOpen();                    // hold on the menu = straight to settings
@@ -773,6 +787,9 @@ void drawCarePage(float ox, float t) {
   if (careMode == CM_UPDATES) { drawUpdatesUI(X, t); return; }
   if (careMode == CM_SPORTS) { drawSportsUI(X, t); return; }
   if (careMode == CM_LAB) { drawLabUI(X, t); return; }
+#if BUDDY_S3
+  if (careMode == CM_HW) { drawHw(ox, t); return; }
+#endif
 
   if (careMode == CM_NAME) {
     spr.setTextColor(COL_GOLD); spr.drawString("Name", X, 34, 2);

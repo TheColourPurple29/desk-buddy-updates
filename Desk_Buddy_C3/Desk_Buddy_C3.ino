@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.5.2"
+#define DESK_BUDDY_VERSION "3.6"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -576,6 +576,7 @@ float    petTravelNext = 0;
 // motion
 bool     imuOK = false;
 uint8_t  imuAddr = IMU_ADDR;
+float    imuOff[3] = { 0, 0, 0 };                          // small corrections, learned by the hardware check
 float    ax = 0, ay = 0, az = 1, gx = 0, gy = 0, gz = 1;   // raw + low-passed gravity (g)
 float    bx = 0, by = 0, bz = 1;                           // baseline "resting" gravity
 bool     baseSet = false;
@@ -591,7 +592,7 @@ uint32_t lastFrame = 0, lastSense = 0;
 String   serialLine;
 
 // pages
-enum Page : uint8_t { PG_FACE, PG_CLOCK, PG_CARE, PG_PLAY, PG_TIMER, PG_WEATHER, PG_MUSIC, PG_NEWS, PG_SCORES, PG_FOCUS, PG_COUNT };
+enum Page : uint8_t { PG_FACE, PG_CLOCK, PG_CARE, PG_PLAY, PG_TIMER, PG_WEATHER, PG_MUSIC, PG_NEWS, PG_SCORES, PG_MEMO, PG_FOCUS, PG_COUNT };      // (PG_MEMO: S3 only)
 bool gameTap(int16_t x, int16_t y);
 void gameQuit();
 void gameBrain(uint32_t now);
@@ -760,6 +761,12 @@ bool   gameLongPress();
 bool   gameHolds();
 bool   gameLift(int16_t x, int16_t y0, int dx, int dy);
 bool   mazeOn();
+bool   hwHolds();
+bool   hwOpenNow();
+bool   memoTap(int16_t x, int16_t y);
+bool   memoLong();
+bool   memoSwipe(int dir);
+bool   memoRecording();
 bool   sayForced = false;
 volatile uint32_t memTokSeen = 0;            // the relay restore counter we've already dealt with                      // this bubble shows even with speech bubbles off (memories)                            // "pet fast" in the Serial Monitor: 1 minute = 1 hour
 enum PomoState : uint8_t { PO_IDLE, PO_FOCUS, PO_SHORT, PO_LONG };
@@ -1178,6 +1185,7 @@ bool pageEnabled(Page p) {
     case PG_FOCUS:   return FOCUS_ON;
     case PG_PLAY:    return GAMES_ON;
     case PG_CARE:    return true;
+    case PG_MEMO:    return BUDDY_S3;
     case PG_CLOCK:   return ST.clockOn;
     case PG_TIMER:   return ST.timerOn;
     default:         return false;
@@ -1458,6 +1466,10 @@ void onSwipe(int dir) {                      // dir -1 = finger moved left, +1 =
   interacted();
   if (page == PG_CARE && sportsUiShowing()) { sportsUiPage(-dir); return; }   // more sports
   if (menuSwipe(-dir)) return;                                                // more settings, or the next choice
+#if BUDDY_S3
+  if (memoSwipe(-dir)) return;                                                // more memos
+  if (hwOpenNow()) return;
+#endif
   if (msgVisible()) { msgUntil = 0; return; }
   Page target = stepPage(page, dir < 0 ? 1 : -1);
   if (target != page) goPage(target, dir);
@@ -1477,6 +1489,9 @@ void onPageTap(int16_t x, int16_t y) {
   if (portalOn && millis() > portalHideUntil) { portalHideUntil = millis() + 300000; wifiUiOpen(true); return; }   // the Wi-Fi card
   if (partyOn()) { partyEnd(); return; }
   if (petTap(x, y)) return;
+#if BUDDY_S3
+  if (memoTap(x, y)) return;
+#endif
   if (page == PG_CLOCK) { clockTap(x, y); return; }
   if (page == PG_TIMER) { timerTap(x, y); return; }
   if (gameTap(x, y)) return;
@@ -1504,6 +1519,9 @@ void onPageTap(int16_t x, int16_t y) {
 
 void onPageLongPress() {
   if (petLongPress()) return;
+#if BUDDY_S3
+  if (memoLong()) return;
+#endif
   if (page == PG_CLOCK) { clockLongPress(); return; }
   if (page == PG_TIMER) { timerLongPress(); return; }
   if (page == PG_SCORES) { scLongPress(); return; }
@@ -1610,7 +1628,7 @@ bool imuRead() {
   if (Wire.requestFrom(imuAddr, (uint8_t)6) != 6) return false;
   int16_t r[3];
   for (int i = 0; i < 3; i++) { uint8_t lo = Wire.read(), hi = Wire.read(); r[i] = (int16_t)((hi << 8) | lo); }
-  ax = r[0] / 8192.0f; ay = r[1] / 8192.0f; az = r[2] / 8192.0f;
+  ax = r[0] / 8192.0f - imuOff[0]; ay = r[1] / 8192.0f - imuOff[1]; az = r[2] / 8192.0f - imuOff[2];
   return true;
 }
 
@@ -2962,6 +2980,9 @@ void drawMessageCard() {
 #include "updates.h"
 #include "eyelab.h"
 #include "menu.h"
+#include "sound.h"                                             // (these three do nothing on the C3)
+#include "memos.h"
+#include "hwcheck.h"
 // Safety check: an update on GitHub is public, so it must not carry your Wi-Fi password.
 constexpr bool sameText(const char* a, const char* b) { return *a == *b && (*a == 0 || sameText(a + 1, b + 1)); }
 static_assert(sameText(UPDATE_BASE, "") || sameText(WIFI_PASSWORD, "YOUR_WIFI_PASSWORD"),
@@ -3013,6 +3034,10 @@ void drawPage(Page p, float ox, float t) {
     drawTimerPage(ox, t);
   } else if (p == PG_FOCUS) {
     drawFocusPage(ox, t);
+#if BUDDY_S3
+  } else if (p == PG_MEMO) {
+    drawMemoPage(ox, t);
+#endif
   }
 }
 
@@ -4170,6 +4195,7 @@ void setup() {
   eyesLoad();
 #if BUDDY_S3
   touchCheckLoad();
+  if (prefs.getBytesLength("imuoff") == sizeof(imuOff)) prefs.getBytes("imuoff", imuOff, sizeof(imuOff));
   movesLoad();
 #endif
   affection = prefs.getFloat("aff", 50);
@@ -4250,6 +4276,7 @@ void loop() {
   canvasBrain(now);
 #if BUDDY_S3
   batteryBrain(now);
+  sndBrain(now); memoBrain(now); hwBrain(now);
 #endif
   wifiUpdate();
   labBrain();
