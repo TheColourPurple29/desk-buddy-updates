@@ -54,7 +54,7 @@ the same Wi-Fi. For the next 15 minutes you can play, download, rename and delet
 that page during those 15 minutes**, and then it locks again.
 
 ### Hardware check: "How am I working?"
-Go to Settings > System > **Hardware check**. Tap any part to test it:
+Go to Settings > System > **Hardware check**. Tap **Check all** to go through everything, or tap one part to test it:
 
 | Test | What you do |
 |---|---|
