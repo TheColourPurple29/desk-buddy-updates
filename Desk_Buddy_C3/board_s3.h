@@ -8,6 +8,14 @@
 #pragma once
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
+#include <esp_flash.h>
+
+// ---- which board is it? The standard 1.75 has 16 MB of flash, the 1.75C has 32 MB ----
+bool s3Is175C() {
+  static int8_t c = -1;
+  if (c < 0) { uint32_t id = 0; c = esp_flash_read_id(NULL, &id) == ESP_OK && (id & 0xFF) == 0x19; }      // the last byte is the size: 0x18 = 16 MB, 0x19 = 32 MB
+  return c;
+}
 
 #define CANVAS_PX  466
 static const float K = CANVAS_PX / 240.0f;               // one of Buddy's pixels = 1.94 real ones

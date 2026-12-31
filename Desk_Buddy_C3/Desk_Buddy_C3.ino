@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.5"
+#define DESK_BUDDY_VERSION "3.5.1"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -4087,6 +4087,9 @@ void setup() {
   bootStep("serial ok");
   randomSeed(esp_random());
   Con.printf("\n=== Desk Buddy %s ===\n", DESK_BUDDY_VERSION);
+#if BUDDY_S3
+  Con.printf("Board: Waveshare AMOLED %s\n", s3Is175C() ? "1.75C" : "1.75");
+#endif
 
   bootStep("starting screen");
 #if !BUDDY_S3
