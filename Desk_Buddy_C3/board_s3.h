@@ -210,6 +210,50 @@ public:
 };
 S3Panel panel;
 
+
+// ---- lines with round ends, a row at a time ----
+// The library works out the distance to the line for every pixel around it. Here only the soft edge needs that: the middle of
+// each row is simply filled in. It looks the same and takes a fraction of the time.
+static inline uint16_t capMix(uint16_t f, uint16_t b, uint32_t a) {       // a: 0..32
+  const uint32_t F = (f | ((uint32_t)f << 16)) & 0x07E0F81F, B = (b | ((uint32_t)b << 16)) & 0x07E0F81F, r = ((F * a + B * (32 - a)) >> 5) & 0x07E0F81F;
+  return (uint16_t)(r | (r >> 16));
+}
+struct CapLine { float x0, y0, x1, y1, dx, dy, len, il2; };
+static bool capRow(const CapLine& l, float y, float r, int& a, int& b) {    // where a line of half-width r crosses row y
+  float lo = 1e9f, hi = -1e9f;
+  float h = r * r - (y - l.y0) * (y - l.y0); if (h >= 0) { h = sqrtf(h); lo = l.x0 - h; hi = l.x0 + h; }
+  h = r * r - (y - l.y1) * (y - l.y1); if (h >= 0) { h = sqrtf(h); lo = min(lo, l.x1 - h); hi = max(hi, l.x1 + h); }
+  float p = -1e9f, q = 1e9f;                                // the straight part between the ends
+  const float ky = y - l.y0;
+  if (fabsf(l.dy) > 1e-4f) { const float m = ky * l.dx / l.dy, w = fabsf(r * l.len / l.dy); p = m - w; q = m + w; } else if (fabsf(ky) > r) q = -2e9f;
+  if (fabsf(l.dx) > 1e-4f) { float u = -ky * l.dy / l.dx, v = (l.len * l.len - ky * l.dy) / l.dx; if (u > v) { const float t = u; u = v; v = t; } p = max(p, u); q = min(q, v); }
+  else { const float t = ky * l.dy * l.il2; if (t < 0 || t > 1) q = -2e9f; }
+  if (l.len > 0 && p <= q) { lo = min(lo, l.x0 + p); hi = max(hi, l.x0 + q); }
+  if (lo > hi) return false;
+  a = (int)ceilf(max(lo, -4.0f)); b = (int)floorf(min(hi, (float)CANVAS_PX + 4));
+  return a <= b;
+}
+static void IRAM_ATTR capDraw(uint16_t* px, float x0, float y0, float x1, float y1, float r, uint16_t c) {
+  CapLine l = { x0, y0, x1, y1, x1 - x0, y1 - y0, 0, 0 };
+  const float l2 = l.dx * l.dx + l.dy * l.dy; if (l2 > 1e-6f) { l.len = sqrtf(l2); l.il2 = 1 / l2; } else { l.dx = l.dy = 0; }
+  const uint16_t solid = (uint16_t)(c >> 8 | c << 8); const float R = r + 0.5f;
+  const int Y0 = max(0, (int)ceilf(min(y0, y1) - R)), Y1 = min(CANVAS_PX - 1, (int)floorf(max(y0, y1) + R));
+  for (int y = Y0; y <= Y1; y++) {
+    int a, b, s, e; if (!capRow(l, y, R, a, b)) continue;
+    if (r < 0.55f || !capRow(l, y, r - 0.47f, s, e)) { s = b + 1; e = b; }
+    a = max(a, 0); b = min(b, CANVAS_PX - 1); s = max(s, a); e = min(e, b);
+    uint16_t* row = px + y * CANVAS_PX;
+    for (int x = a; x <= b; x++) {
+      if (x == s && s <= e) { uint16_t* p = row + s; for (int n = e - s + 1; n > 0; n--) *p++ = solid; x = e; continue; }
+      float ax = x - x0, ay = y - y0, t = (ax * l.dx + ay * l.dy) * l.il2; t = t < 0 ? 0 : t > 1 ? 1 : t; ax -= t * l.dx; ay -= t * l.dy;
+      const int k = (int)((R - sqrtf(ax * ax + ay * ay)) * 32 + 0.5f);
+      if (k <= 0) continue;
+      if (k >= 32) { row[x] = solid; continue; }
+      const uint16_t u = (uint16_t)(row[x] >> 8 | row[x] << 8), m = capMix(c, u, k); row[x] = (uint16_t)(m >> 8 | m << 8);
+    }
+  }
+}
+
 // ---- canvas: same calls as TFT_eSprite, in Buddy's 240 x 240 coordinates ----
 // (It holds a sprite instead of extending one: TFT_eSPI's own shapes call drawPixel and friends
 //  internally, and those must not be scaled a second time.)
@@ -360,7 +404,9 @@ public:
   void drawWedgeLine(float x0, float y0, float x1, float y1, float r0, float r1, uint32_t c, uint32_t bg = 0x00FFFFFF) {
     const float m = max(r0, r1) * K; x0 *= K; y0 *= K; x1 *= K; y1 *= K;
     markF(min(x0, x1) - m, min(y0, y1) - m, max(x0, x1) + m, max(y0, y1) + m);
-    s_->drawWedgeLine(x0, y0, x1, y1, r0 * K, r1 * K, c, bg);
+    if (!ok_) return;
+    if (r0 == r1) capDraw(px_[cur_], x0, y0, x1, y1, r0 * K, (uint16_t)c);
+    else s_->drawWedgeLine(x0, y0, x1, y1, r0 * K, r1 * K, c, bg);
   }
   void fillCircle(float x, float y, float r, uint32_t c) { fillSmoothCircle(x, y, r, c); }
   void fillSmoothCircle(float x, float y, float r, uint32_t c, uint32_t bg = 0x00FFFFFF) { int32_t a = kr(x + 0.5f), b = kr(y + 0.5f), q = kr(r + 0.3f); markF(a - q, b - q, a + q, b + q); s_->fillSmoothCircle(a, b, q, c, bg); }

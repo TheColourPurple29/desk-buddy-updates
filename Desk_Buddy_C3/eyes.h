@@ -142,7 +142,7 @@ static bool epBegin() { epBuf = (uint8_t*)spr.getPointer(); epSlim = spr.getColo
 
 // Paint one column. t0/t1 = its top edge at the left and right side, b0/b1 the same for the bottom.
 // rows: a colour for each row starting at rowY (nullptr = plain colour c).
-static void epColumn(int x, int t0, int t1, int b0, int b1, int side, uint16_t c, const uint16_t* rows, int rowY, int rowN) {
+static void IRAM_ATTR epColumn(int x, int t0, int t1, int b0, int b1, int side, uint16_t c, const uint16_t* rows, int rowY, int rowN) {
   if (x < 0 || x >= CANVAS_PX || side <= 0) return;
   int ta = min(t0, t1), tb = max(t0, t1), ba = min(b0, b1), bb = max(b0, b1);
   if (bb <= ta) return;
@@ -224,9 +224,9 @@ static uint16_t pack565(float r, float g, float b, int dither) {         // dith
 #if BUDDY_S3
 // ---- glow: a small blurred copy of his eyes, stretched back over the screen (S3 only)
 #define GC 60                                                // cells across; each is 8 real pixels
-static uint8_t gA[GC][GC], gB[GC][GC];
+static uint8_t gA[GC][GC], gB[GC][GC], gF[GC][GC];            // gF: how many of a cell's 8 columns an eye fills from top to bottom
 static int gX0, gX1, gY0, gY1;                              // the cells that have anything in them
-static void glowClear() { memset(gA, 0, sizeof(gA)); gX0 = gY0 = GC; gX1 = gY1 = -1; }
+static void glowClear() { memset(gA, 0, sizeof(gA)); memset(gF, 0, sizeof(gF)); gX0 = gY0 = GC; gX1 = gY1 = -1; }
 static void glowAdd(const Cols& c) {
   for (int i = 0; i < c.n; i += 2) {
     int gx = (c.x0 + i) >> 3; if (gx < 0 || gx >= GC) continue;
@@ -235,6 +235,11 @@ static void glowAdd(const Cols& c) {
       int o = min(b, gy * 8 + 8) - max(t, gy * 8);
       if (o > 0) { gA[gy][gx] = min(255, gA[gy][gx] + o * 8 - (o >> 3)); gX0 = min(gX0, gx); gX1 = max(gX1, gx); gY0 = min(gY0, gy); gY1 = max(gY1, gy); }
     }
+  }
+  for (int i = 1; i < c.n - 1; i++) {                        // (not the first or last column: those have soft sides)
+    const int gx = (c.x0 + i) >> 3; if (gx < 0 || gx >= GC) continue;
+    const int t = (max((int)c.top[i], (int)c.top[i + 1]) + 15) >> 4, b = min((int)c.bot[i], (int)c.bot[i + 1]) >> 4;
+    for (int gy = max(0, (t + 7) >> 3); gy < GC && gy * 8 + 8 <= b; gy++) gF[gy][gx]++;
   }
 }
 static void glowBlur(int r) {
@@ -246,23 +251,27 @@ static void glowBlur(int r) {
     for (int x = gX0; x <= gX1; x++) { int s = 0; for (int y = gY0; y < min(GC, gY0 + r); y++) s += gB[y][x]; for (int y = gY0; y <= gY1; y++) { if (y + r <= gY1) s += gB[y + r][x]; if (y - r - 1 >= gY0) s -= gB[y - r - 1][x]; gA[y][x] = (uint8_t)(s * m >> 16); } }
   }
 }
-static void glowPaint(uint32_t hex, float strength) {
-  uint16_t lut[65], bg = swap16(COL_BG);
+static void IRAM_ATTR glowPaint(uint32_t hex, float strength) {
+  uint16_t lut[66], bg = swap16(COL_BG);
   uint16_t C = RGB565(hex);
-  for (int i = 0; i <= 64; i++) lut[i] = swap16(tft.alphaBlend((uint8_t)min(255.0f, i * 4 * strength), C, COL_BG));
+  for (int i = 0; i <= 65; i++) lut[i] = swap16(tft.alphaBlend((uint8_t)min(255.0f, min(i, 64) * 4 * strength), C, COL_BG));
+  lut[0] = bg;
   uint16_t* px = (uint16_t*)epBuf;
   if (gX1 < 0) return;
   spr.mark(gX0 * 8 - 4, gY0 * 8 - 4, gX1 * 8 + 12, gY1 * 8 + 12);
   for (int gy = max(0, gY0 - 1); gy < min(GC - 1, gY1 + 1); gy++) for (int gx = max(0, gX0 - 1); gx < min(GC - 1, gX1 + 1); gx++) {
     int a = gA[gy][gx], b = gA[gy][gx + 1], c = gA[gy + 1][gx], d = gA[gy + 1][gx + 1];
     if (!(a | b | c | d)) continue;
+    if (gF[gy][gx] >= 8 && gF[gy][gx + 1] >= 8 && gF[gy + 1][gx] >= 8 && gF[gy + 1][gx + 1] >= 8) continue;      // his eye will cover all of it
     int X = gx * 8 + 4, Y = gy * 8 + 4;                      // between the middles of four cells
+    const int wide = min(8, CANVAS_PX - X);
     for (int j = 0; j < 8 && Y + j < CANVAS_PX; j++) {
-      int l = a * (8 - j) + c * j, r = b * (8 - j) + d * j;  // 0..2040
+      const int l = a * (8 - j) + c * j, step = b * (8 - j) + d * j - l;       // l: 0..2040
       uint16_t* row = px + (Y + j) * CANVAS_PX + X;
-      for (int i = 0; i < 8 && X + i < CANVAS_PX; i++) {
-        int v = (l * (8 - i) + r * i + (((i ^ j) & 1) ? 192 : 64)) >> 8;       // 0..64
-        if (v && row[i] == bg) row[i] = lut[v > 64 ? 64 : v];
+      int v = l * 8 + ((j & 1) ? 192 : 64), flip = (j & 1) ? -128 : 128;       // (a fine pattern hides the steps)
+      for (int i = 0; i < wide; i++) {
+        if (row[i] == bg) row[i] = lut[v >> 8];              // 0..64
+        v += step + flip; flip = -flip;
       }
     }
   }

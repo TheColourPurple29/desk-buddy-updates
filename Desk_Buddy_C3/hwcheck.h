@@ -21,6 +21,7 @@ static uint8_t* hwBuf = nullptr;
 
 static void hwGo(uint8_t v) { hwView = v; hwAt = millis(); hwStillAt = 0; }
 static void hwQuiet() { sndStop(); if (hwBuf && sndBuf == hwBuf) sndBuf = nullptr; if (hwBuf) { free(hwBuf); hwBuf = nullptr; } }
+extern char spParts[72];                                    // where the time goes
 extern float spFps;                                          // pictures a second (main sketch)
 bool hwOpenNow() { return page == PG_CARE && careMode == CM_HW; }
 bool hwHolds() { return page == PG_CARE && careMode == CM_HW && (hwView == HV_FLAT || hwView == HV_TIP); }      // tipping him is the test: no turning the picture
@@ -230,7 +231,7 @@ void drawHw(float ox, float t) {
       const bool ready = e > 5500; const float v = ready ? spFps : 0, k = clampf(v / 40, 0, 1), a0 = PI * 0.8f, span = PI * 1.4f; static float needle = 0; needle = approach(needle, ready ? k : 0.5f + 0.3f * sinf(t * 2), 5, 0.025f);
       aSlY = 246 * AK - 120; aSlice(139 * AK, 161 * AK, a0, a0 + span * 0.42f, 0, 14, 0xFF5A4A); aSlice(139 * AK, 161 * AK, a0 + span * 0.43f, a0 + span * 0.62f, 0, 8, Y); aSlice(139 * AK, 161 * AK, a0 + span * 0.63f, a0 + span, 0, 14, 0x4BD183); aSlY = 0;
       aLine(233, 246, 233 + 108 * cosf(a0 + span * needle), 246 + 108 * sinf(a0 + span * needle), 10, W); aDot(233, 246, 16, W);
-      if (ready) { snprintf(b, sizeof(b), "%.0f", v); aText(233, 312, b, W, 4); aText(233, 356, "pictures a second", DIM); aText(233, 394, v >= 25 ? "Smooth." : v >= 18 ? "Not bad." : "Sluggish.", Y); }
+      if (ready) { snprintf(b, sizeof(b), "%.0f", v); aText(233, 312, b, W, 4); aText(233, 356, "pictures a second", DIM); aText(233, 394, v >= 25 ? "Smooth." : v >= 18 ? "Not bad." : "Sluggish.", Y); aText(233, 424, spParts, 0x6A7C86, 1); }
       else aText(233, 330, "Counting...", W);
       break; }
   }

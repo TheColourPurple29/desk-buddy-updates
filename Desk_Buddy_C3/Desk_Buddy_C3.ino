@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.6"
+#define DESK_BUDDY_VERSION "3.6.1"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -1537,11 +1537,22 @@ void onPageLongPress() {
   else if (page == PG_MUSIC) relayForce = true;
 }
 
+#if BUDDY_S3
+static volatile bool tpEvent = false;
+static void IRAM_ATTR tpISR() { tpEvent = true; }           // the touch chip pulls its wire low when there's news
+#endif
 void touchUpdate() {
   if (!touchOK) return;
   uint32_t now = millis();
   int16_t x, y;
+#if BUDDY_S3
+  // Asking the touch chip takes time, so only ask when it says something happened, while a finger's down, or now and then in case.
+  static bool was = false; static uint32_t asked = 0;
+  bool down = false;
+  if (was || tpEvent || now - asked >= 60) { tpEvent = false; asked = now; down = was = touchRead(x, y); }
+#else
   bool down = touchRead(x, y);
+#endif
 #if BUDDY_S3
   if (mvCheck) { movesCheckTouch(down); touching = false; return; }          // the movement check is showing
 #endif
@@ -3156,9 +3167,11 @@ void render() {
 #else
 #define FRAME_MS 30                                          // ~33
 #endif
+uint32_t spIO = 0, spRest = 0;                               // sensors, and everything else between pictures
 uint32_t spFrames = 0, spSince = 0, spDraw = 0, spWait = 0, spSend = 0, spPx = 0, spWorst = 0;
 float    spFps = 0;
-char     spText[120] = "Speed: still counting";
+char     spParts[72] = "";                                 // where each picture's time goes, in milliseconds
+char     spText[160] = "Speed: still counting";
 void speedNote(uint32_t us) {
   spFrames++; spDraw += us; if (us > spWorst) spWorst = us;
 #if BUDDY_S3
@@ -3168,9 +3181,10 @@ void speedNote(uint32_t us) {
   if (now - spSince < 5000) return;
   spFps = spFrames * 1000.0f / (now - spSince);
   float n = spFrames * 1000.0f;
-  snprintf(spText, sizeof(spText), "Speed: %.0f pictures/s, %.0f ms each (worst %lu, waiting %.0f), sending %.0f ms, %lu%% of the screen", spFps, spDraw / n, (unsigned long)(spWorst / 1000), spWait / n, spSend / n,
-           (unsigned long)((uint64_t)spPx * 100 / spFrames / ((uint32_t)CANVAS_PX * CANVAS_PX)));
-  spFrames = spDraw = spWait = spSend = spPx = spWorst = 0; spSince = now;
+  snprintf(spText, sizeof(spText), "Speed: %.0f pictures/s, %.0f ms each (worst %lu, waiting %.0f), sending %.0f ms, %lu%% of the screen, sensors %.1f, other %.1f", spFps, spDraw / n, (unsigned long)(spWorst / 1000), spWait / n, spSend / n,
+           (unsigned long)((uint64_t)spPx * 100 / spFrames / ((uint32_t)CANVAS_PX * CANVAS_PX)), spIO / n, spRest / n);
+  snprintf(spParts, sizeof(spParts), "draw %.0f, send %.0f, wait %.0f, sense %.0f, rest %.0f", (spDraw - spWait) / n, spSend / n, spWait / n, spIO / n, spRest / n);
+  spFrames = spDraw = spWait = spSend = spPx = spWorst = spIO = spRest = 0; spSince = now;
 }
 
 // ========================================================= weather fetch =====
@@ -4184,6 +4198,9 @@ void setup() {
   bootStep("starting touch + motion");
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
   touchInit();
+#if BUDDY_S3
+  pinMode(PIN_TP_INT, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(PIN_TP_INT), tpISR, FALLING);
+#endif
   imuInit();
 
   bootStep("loading memory");
@@ -4258,8 +4275,10 @@ void loop() {
   if (now - lastSense >= 20) {               // sensors at 50 Hz
     float sdt = (now - lastSense) / 1000.0f;
     lastSense = now;
+    const uint32_t t = micros();
     touchUpdate();
     imuUpdate(sdt);
+    spIO += micros() - t;
   }
 
   if (now - lastFrame >= FRAME_MS) {
@@ -4273,6 +4292,7 @@ void loop() {
     speedNote(micros() - drawT);
   }
 
+  const uint32_t restT = micros();
   canvasBrain(now);
 #if BUDDY_S3
   batteryBrain(now);
@@ -4300,5 +4320,6 @@ void loop() {
     Con.printf("[alive] mood: %s, free memory %u (biggest piece %u)\n", MOOD_NAMES[mood], (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
     Con.println(spText);
   }
+  spRest += micros() - restT;
   delay(1);
 }
