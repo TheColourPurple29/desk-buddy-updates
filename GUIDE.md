@@ -1,4 +1,4 @@
-# Desk Buddy 3.5: install and update guide
+# Desk Buddy 3.5.2: install and update guide
 
 **Already have a Buddy?** Go to **"Updating"** just below.
 **Setting up from nothing?** Skip to **"Full install"**.
@@ -25,7 +25,7 @@ Do this once, and he'll manage by himself after that.
 **Or by USB, from Chrome or Edge on your PC:** open https://thecolourpurple29.github.io/desk-buddy-updates/ and follow the steps.
 **Leave "Erase device" unticked**, or his memories go.
 
-**You should see:** System > Updates shows **3.5**, and the Care page has Buddy in his room with rings all round him. His age,
+**You should see:** System > Updates shows **3.5.2**, and the Care page has Buddy in his room with rings all round him. His age,
 tricks, settings, memories and best scores are all kept. If he's grown up, he'll be wearing his new look.
 
 **Skipped a version?** That's fine, 3.5 has everything in it. Each version has its own section below.
@@ -33,6 +33,15 @@ tricks, settings, memories and best scores are all kept. If he's grown up, he'll
 **On something older than 2.7?** Use the USB way above.
 
 ---
+
+## New in 3.5.2: faster on the S3
+
+- **Smoother on the S3 board:** he now redraws and sends only the parts of the screen that changed, and the second half of
+  the chip handles the screen and Wi-Fi, so news and weather don't make him stutter.
+- **No more "Looking for your PC":** the Music page and the PC settings only appear once he has found the relay on your PC.
+  If you use the relay, they come back by themselves.
+- **Both S3 boards work:** the standard 1.75 and the 1.75C.
+- **Serial Monitor:** type `speed` to see how many pictures a second he manages.
 
 ## New in 3.5: the pet makeover, and a life of his own
 

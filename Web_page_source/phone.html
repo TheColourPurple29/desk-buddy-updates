@@ -165,7 +165,7 @@ const PAGES={
  weather:{t:'Weather and place',s:[['Where he is',[['place']]],['Reacts to the weather',[step('hot','Too hot from',range(20,50),deg),step('cold','Shivers at',range(-10,25),deg),sw('clockWeather','Weather on the clock')]]]},
  system:{t:'System',s:[['Screen',[step('bright','Brightness',[26,51,77,102,128,153,179,204,230,255],pct),step('sleepBright','While asleep',[0,5,10,18,30,51,77,102],pct),step('newsSec','Each headline shows',[4,6,8,10,12,15,20,30,45,60],sec)]],
   ['When you move him',[sw('moves','He feels it','Tilted, shaken, dropped, picked up...'),sw('turn','His screen turns','Whichever way he sits, he stays the right way up')],'If he turns the wrong way, run Settings, System, Movement check on Buddy.',,'s3'],
-  ['With the PC relay',[sw('presence','Notices when you leave your PC'),step('awayMin','Gone after',[1,2,3,5,10,15,20,30,45,60],min),step('msgSec','Messages show for',[5,10,15,20,30,45,60,120],sec)],'These only do something while the relay is running on your PC.'],
+  ['With the PC relay',[sw('presence','Notices when you leave your PC'),step('awayMin','Gone after',[1,2,3,5,10,15,20,30,45,60],min),step('msgSec','Messages show for',[5,10,15,20,30,45,60,120],sec)],'These only do something while the relay is running on your PC.',,'relay'],
   ['About him',[['about']],'Wi-Fi and updates are changed on Buddy himself: Settings, System.']]}
 };
 const TILES=[['looks','Looks',()=>['Glass','Hologram','Storybook','Original'][S.look]+', colours, extras','#c2468c','M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
@@ -321,7 +321,7 @@ function charArt(i){                                              // his everyda
 const LK=['Favourite food','Can\'t stand','Favourite game','Favourite weather','Favourite colour','Afraid of'];
 const lifeCard=()=>{const L=D.life;if(!L)return'';return`<section><h2>What he's up to</h2><p>${esc(L.making)}</p></section><section><h2>What he likes</h2><dl class="likes">${LK.map((n,i)=>`<dt>${n}</dt><dd>${L.likes[i]?esc(L.likes[i]):'<i>Not found out yet</i>'}</dd>`).join('')}</dl></section>${(L.diary||[]).length?`<section><h2>From his diary</h2>${L.diary.map(p=>`<p><b>${esc(p[0])}</b><br>${esc(p[1])}</p>`).join('')}<p class="note">The rest is on Buddy: Care, his books, Diary.</p></section>`:''}`};
 const whoCard=()=>`<section><h2>Who he is</h2><p>${esc(D.who||'')}. Today: ${esc(D.today||'calm')}${D.why?` (${esc(D.why.replace(/[.!]$/,''))})`:''}</p><div class="pics">${CHARS.map((n,i)=>pic(S.character==i,i,svgWrap('0 0 240 240',charArt(i)),n[0],'round')).join('')}</div><p class="note">${CHARS[S.character||0][1]}</p></section>`;
-const list=P=>P.s.filter(g=>!g[4]||g[4]==D.board).map(([h,r,n,id])=>`<section${id?` id="${id}"`:''}><h2>${h}</h2>${r.map(row).join('')}${n?`<p class="note">${n}</p>`:''}</section>`).join('');
+const list=P=>P.s.filter(g=>!g[4]||g[4]==D.board||g[4]=='relay'&&D.relay).map(([h,r,n,id])=>`<section${id?` id="${id}"`:''}><h2>${h}</h2>${r.map(row).join('')}${n?`<p class="note">${n}</p>`:''}</section>`).join('');
 const STEPS={};for(const p in PAGES)for(const g of PAGES[p].s||[])for(const r of g[1])if(r[0]=='step')STEPS[r[1]]=r;
 const pic=(on,k,src,n,c='')=>`<button class="pic ${c}" data-pic="${k}" aria-pressed="${on}"><img src="${src}" alt="">${n}</button>`;
 const dirty=()=>draft&&Object.keys(draft).some(k=>draft[k]!=S[k]);

@@ -119,7 +119,7 @@ static void labAll() {
   for (int i = 0; i < NEWS_FEEDS_MAX; i++) d["got"][i] = newsGot[i];
   { char w[24]; d["who"] = charText(w, sizeof(w)); d["today"] = FEEL_NAMES[SL.feel]; d["why"] = SL.why; lifeJson(d); }
   char b[24]; d["battery"] = batteryText(b, sizeof(b));
-  d["wifi"] = wifiSsid; d["board"] = BUDDY_S3 ? "s3" : "c3"; d["update"] = updNewVer;
+  d["wifi"] = wifiSsid; d["board"] = BUDDY_S3 ? "s3" : "c3"; d["relay"] = relaySeen ? 1 : 0; d["update"] = updNewVer;
   String out; serializeJson(d, out);
   lab->sendHeader("Cache-Control", "no-store");
   lab->send(200, "application/json", out);

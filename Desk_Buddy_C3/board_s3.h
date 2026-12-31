@@ -1,5 +1,5 @@
 // ============================================================================
-//  board_s3.h (2.8) - the Waveshare ESP32-S3-Touch-AMOLED-1.75
+//  board_s3.h (3.5.2) - the Waveshare ESP32-S3-Touch-AMOLED-1.75
 //  Three parts: the AMOLED panel driver (CO5300 over QSPI), a canvas that takes
 //  Buddy's 240 x 240 drawing and draws it at the panel's full 466 x 466, and the
 //  touch and battery chips. TFT_eSPI is only used for drawing into memory here,
@@ -9,6 +9,9 @@
 #include <driver/spi_master.h>
 #include <esp_heap_caps.h>
 #include <esp_flash.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
 
 // ---- which board is it? The standard 1.75 has 16 MB of flash, the 1.75C has 32 MB ----
 bool s3Is175C() {
@@ -51,7 +54,7 @@ class S3Panel {
   // its rows, so a quarter turn walks its rows and writes columns, and any other angle works in 16 x 16 tiles.
   void rows(const uint16_t* px, int y, int n, uint16_t* out) {
     const int W = CANVAS_PX, E = CANVAS_PX - 1;
-    float a = fmodf(s3Turn, 360); if (a < 0) a += 360;
+    float a = fmodf(jobTurn_, 360); if (a < 0) a += 360;
     if (a < 0.05f || a > 359.95f) { memcpy(out, px + y * W, n * W * 2); return; }
     if (fabsf(a - 180) < 0.05f) { for (int j = 0; j < n; j++) { const uint16_t* s = px + (E - y - j) * W + E; uint16_t* o = out + j * W; for (int x = 0; x < W; x++) *o++ = *s--; } return; }
     if (fabsf(a - 90) < 0.05f)  { for (int x = 0; x < W; x++) { const uint16_t* s = px + x * W + (E - y); for (int j = 0; j < n; j++) out[j * W + x] = s[-j]; } return; }
@@ -105,36 +108,104 @@ public:
     cmd(0x29);                                            // display on
     cmd1(0x51, 0x00); cmd1(0x58, 0x00);
     delay(10);
+    startTask();
     return true;
   }
-  void brightness(uint8_t v) { if (dev_) cmd1(0x51, v); }
 
-  // Send a whole frame (sprite memory already has the byte order the panel wants).
-  // The next strip is copied out of PSRAM while the last one is still being sent.
-  void push(const uint16_t* px) {
-    if (!dev_ || !px) return;
-    const uint8_t col[4] = { 0, LCD_COL_OFFSET, (uint8_t)((CANVAS_PX - 1 + LCD_COL_OFFSET) >> 8), (uint8_t)((CANVAS_PX - 1 + LCD_COL_OFFSET) & 0xFF) };
-    const uint8_t row[4] = { 0, 0, (uint8_t)((CANVAS_PX - 1) >> 8), (uint8_t)((CANVAS_PX - 1) & 0xFF) };
+  // ---- sending. Only the parts that changed go to the screen, and the other core does it while the next frame is drawn ----
+public:
+  struct Rect { int16_t x, y, w, h; };                    // on the glass, even numbers only (the panel insists)
+  enum { RECTS = 32 };
+private:
+  Rect job_[RECTS]; int jobN_ = 0; const uint16_t* jobPx_ = nullptr; float jobTurn_ = 0;
+  volatile int wantBright_ = -1;
+  volatile bool wantFrame_ = false;
+  TaskHandle_t task_ = nullptr;
+  SemaphoreHandle_t idle_ = nullptr;                       // free = nothing is being sent
+
+  // n rows of a rectangle, from a picture that's straight or a quarter turned
+  static void grab(const uint16_t* px, int q, int x, int w, int y, int n, uint16_t* o) {
+    const int W = CANVAS_PX, E = W - 1;
+    if (q == 0) { for (int j = 0; j < n; j++) memcpy(o + j * w, px + (y + j) * W + x, w * 2); return; }
+    if (q == 2) { for (int j = 0; j < n; j++) { const uint16_t* s = px + (E - y - j) * W + (E - x); for (int i = 0; i < w; i++) *o++ = *s--; } return; }
+    for (int i = 0; i < w; i++) {                          // sideways: walk his rows, write columns
+      if (q == 1) { const uint16_t* s = px + (x + i) * W + (E - y); for (int j = 0; j < n; j++) o[j * w + i] = s[-j]; }
+      else        { const uint16_t* s = px + (E - x - i) * W + y;   for (int j = 0; j < n; j++) o[j * w + i] = s[j]; }
+    }
+  }
+  static int quarterOf(float turn) { float a = fmodf(turn, 360); if (a < 0) a += 360; int q = (int)lroundf(a / 90); return fabsf(a - q * 90) < 0.05f ? q & 3 : -1; }
+  void sendRect(const Rect& r) {
+    const int q = quarterOf(jobTurn_), x1 = r.x + r.w - 1 + LCD_COL_OFFSET, x0 = r.x + LCD_COL_OFFSET, y1 = r.y + r.h - 1;
+    const uint8_t col[4] = { (uint8_t)(x0 >> 8), (uint8_t)x0, (uint8_t)(x1 >> 8), (uint8_t)x1 }, row[4] = { (uint8_t)(r.y >> 8), (uint8_t)r.y, (uint8_t)(y1 >> 8), (uint8_t)y1 };
     cmd(0x2A, col, 4); cmd(0x2B, row, 4);
     digitalWrite(PIN_LCD_CS, LOW);
+    const int most = q < 0 ? LINES : min(CANVAS_PX * LINES / r.w, 64);
     int inFlight = 0, b = 0;
     spi_transaction_t* done;
-    for (int y = 0; y < CANVAS_PX; y += LINES) {
-      int n = CANVAS_PX - y; if (n > LINES) n = LINES;
+    for (int y = 0; y < r.h; ) {                           // the next strip is copied while the last one is being sent
+      const int n = min(most, r.h - y);
       if (inFlight == 2) { spi_device_get_trans_result(dev_, &done, portMAX_DELAY); inFlight--; }
-      rows(px, y, n, buf_[b]);
+      if (q < 0) rows(jobPx_, r.y + y, n, buf_[b]); else grab(jobPx_, q, r.x, r.w, r.y + y, n, buf_[b]);
       spi_transaction_ext_t& t = tr_[b];
       memset(&t, 0, sizeof(t));
       t.base.flags = SPI_TRANS_MODE_QIO;
       if (y == 0) { t.base.cmd = 0x32; t.base.addr = 0x002C00; }
       else t.base.flags |= SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR | SPI_TRANS_VARIABLE_DUMMY;   // just more pixels
-      t.base.length = n * CANVAS_PX * 16;
+      t.base.length = n * r.w * 16;
       t.base.tx_buffer = buf_[b];
       spi_device_queue_trans(dev_, &t.base, portMAX_DELAY);
-      inFlight++; b ^= 1;
+      inFlight++; b ^= 1; y += n;
     }
     while (inFlight--) spi_device_get_trans_result(dev_, &done, portMAX_DELAY);
     digitalWrite(PIN_LCD_CS, HIGH);
+  }
+  void work() {
+    int v = wantBright_; if (v >= 0) { wantBright_ = -1; cmd1(0x51, (uint8_t)v); }
+    if (!wantFrame_) return;
+    uint32_t t = micros();
+    for (int i = 0; i < jobN_; i++) sendRect(job_[i]);
+    wantFrame_ = false;
+    sendUs = micros() - t;
+  }
+  static void taskFn(void* p) {
+    S3Panel* me = (S3Panel*)p;
+    for (;;) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      if (me->wantFrame_) { me->work(); xSemaphoreGive(me->idle_); }
+      else if (me->wantBright_ >= 0) me->work();
+    }
+  }
+public:
+  float lastTurn() { return jobTurn_; }
+  volatile uint32_t sendUs = 0;                           // how long the last frame took to send
+  void startTask() {                                      // (if it can't start, everything is simply sent from here instead)
+    idle_ = xSemaphoreCreateBinary();
+    if (!idle_) return;
+    xSemaphoreGive(idle_);
+    if (xTaskCreatePinnedToCore(taskFn, "screen", 4096, this, 3, &task_, 0) != pdPASS) task_ = nullptr;
+  }
+  void brightness(uint8_t v) {
+    if (!dev_) return;
+    wantBright_ = v;
+    if (task_) xTaskNotifyGive(task_); else work();
+  }
+  void waitIdle() { if (task_) { xSemaphoreTake(idle_, portMAX_DELAY); xSemaphoreGive(idle_); } }
+  // The rectangles are in Buddy's picture. They're turned here if the picture is.
+  void push(const uint16_t* px, const Rect* r, int n, float turn) {
+    if (!dev_ || !px) return;
+    if (task_) xSemaphoreTake(idle_, portMAX_DELAY);
+    const int q = quarterOf(turn), W = CANVAS_PX;
+    jobN_ = 0; jobPx_ = px; jobTurn_ = turn;
+    if (q < 0) { Rect all = { 0, 0, CANVAS_PX, CANVAS_PX }; job_[jobN_++] = all; }          // swinging round: all of it
+    else for (int i = 0; i < n && i < RECTS; i++) {
+      Rect c = r[i], o = c;
+      if (q == 1) { o.x = c.y; o.y = W - c.x - c.w; o.w = c.h; o.h = c.w; }
+      if (q == 2) { o.x = W - c.x - c.w; o.y = W - c.y - c.h; }
+      if (q == 3) { o.x = W - c.y - c.h; o.y = c.x; o.w = c.h; o.h = c.w; }
+      job_[jobN_++] = o;
+    }
+    wantFrame_ = true;
+    if (task_) xTaskNotifyGive(task_); else work();
   }
 };
 S3Panel panel;
@@ -142,71 +213,193 @@ S3Panel panel;
 // ---- canvas: same calls as TFT_eSprite, in Buddy's 240 x 240 coordinates ----
 // (It holds a sprite instead of extending one: TFT_eSPI's own shapes call drawPixel and friends
 //  internally, and those must not be scaled a second time.)
+// 3.5.2: there are two canvases, one being drawn while the other is sent. Each remembers which parts have something on them,
+// in strips 16 pixels tall, so only those are wiped and sent. The rest of the screen is background and is left alone.
 class BuddyScreen;
 class BuddyCanvas {
+  enum { BANDS = (CANVAS_PX + 15) / 16 };
+  struct Band { int16_t a, b; };                          // from a up to (not including) b. a >= b: nothing there
   TFT_eSPI     gfx_;                                      // never started: the sprite just needs a parent
-  TFT_eSprite  s_;
-  bool         ok_ = false;
+  TFT_eSprite  s0_, s1_;
+  TFT_eSprite* s_;
+  uint16_t*    px_[2] = { nullptr, nullptr };
+  uint8_t      cur_ = 0;
+  Band         used_[2][BANDS], shown_[BANDS];            // drawn on each canvas, and on the glass right now
+  int32_t      base_[2] = { -1, -1 }, shownBase_ = -1;    // the background colour of each
+  float        shownTurn_ = -999;
+  bool         ok_ = false, lazy_ = false;
+  uint16_t     lazyC_ = 0;
+  const uint16_t* shownPx_ = nullptr;
+
+  static void none(Band* b) { for (int i = 0; i < BANDS; i++) { b[i].a = CANVAS_PX; b[i].b = 0; } }
+  static void paint(uint16_t* p, int n, uint16_t c) {     // c: the panel's byte order
+    if (n > 0 && ((uintptr_t)p & 2)) { *p++ = c; n--; }
+    uint32_t* q = (uint32_t*)p; const uint32_t v = c | (uint32_t)c << 16;
+    for (; n >= 16; n -= 16) { q[0] = v; q[1] = v; q[2] = v; q[3] = v; q[4] = v; q[5] = v; q[6] = v; q[7] = v; q += 8; }
+    p = (uint16_t*)q; while (n-- > 0) *p++ = c;
+  }
+  void wipe() {                                           // a fillSprite that was waiting to see if anything gets drawn on it
+    lazy_ = false;
+    const uint16_t c = (uint16_t)(lazyC_ >> 8 | lazyC_ << 8);
+    uint16_t* p = px_[cur_]; Band* u = used_[cur_];
+    if (base_[cur_] == lazyC_) { for (int i = 0; i < BANDS; i++) if (u[i].a < u[i].b) for (int y = i * 16; y < min(i * 16 + 16, CANVAS_PX); y++) paint(p + y * CANVAS_PX + u[i].a, u[i].b - u[i].a, c); }
+    else { paint(p, CANVAS_PX * CANVAS_PX, c); base_[cur_] = lazyC_; }
+    none(u);
+  }
+  void both(uint8_t d) { s0_.setTextDatum(d); s1_.setTextDatum(d); }
   // Buddy's font numbers -> a font that is crisp at this size
   uint8_t font(uint8_t f) {
-    s_.setTextSize(1);
+    s_->setTextSize(1);
     switch (f) {
       case 1: return 2;
       case 2: return 4;
-      case 4: s_.setFreeFont(&FreeSans24pt7b); return 1;
-      default: s_.setTextSize(2); return f;               // 6, 7, 8: the big numbers, doubled
+      case 4: s_->setFreeFont(&FreeSans24pt7b); return 1;
+      default: s_->setTextSize(2); return f;              // 6, 7, 8: the big numbers, doubled
     }
   }
+  uint8_t datum_ = 0;
+  void markF(float x0, float y0, float x1, float y1) { mark((int)floorf(x0) - 2, (int)floorf(y0) - 2, (int)ceilf(x1) + 3, (int)ceilf(y1) + 3); }
 public:
   uint32_t textcolor = 0xFFFF;
-  BuddyCanvas(BuddyScreen*) : s_(&gfx_) {}
+  uint32_t waitUs = 0, sentPx = 0;                        // how long the last frame waited for the screen, and how much was sent
+  BuddyCanvas(BuddyScreen*) : s0_(&gfx_), s1_(&gfx_), s_(&s0_) {}
   bool createCanvas() {
-    s_.setColorDepth(16);
-    s_.setAttribute(PSRAM_ENABLE, true);
-    ok_ = s_.createSprite(CANVAS_PX, CANVAS_PX) != nullptr;
+    TFT_eSprite* S[2] = { &s0_, &s1_ };
+    for (int i = 0; i < 2; i++) {
+      S[i]->setColorDepth(16);
+      S[i]->setAttribute(PSRAM_ENABLE, true);
+      px_[i] = (uint16_t*)S[i]->createSprite(CANVAS_PX, CANVAS_PX);
+      none(used_[i]);
+    }
+    none(shown_);
+    ok_ = px_[0] && px_[1];
     return ok_;
   }
   bool   created() { return ok_; }
+  const uint16_t* shownNow() { return shownPx_; }         // the picture on the glass (for checking)
   int8_t getColorDepth() { return 16; }
-  void*  getPointer() { return s_.getPointer(); }
-  void   pushSprite(int32_t, int32_t) { if (ok_) panel.push((const uint16_t*)s_.getPointer()); }
+#ifdef SIM_CHECK
+  int strays() { int n = 0; uint16_t c = (uint16_t)((uint16_t)shownBase_ >> 8 | (uint16_t)shownBase_ << 8); for (int y = 0; y < CANVAS_PX; y++) for (int x = 0; x < CANVAS_PX; x++) if ((x < shown_[y >> 4].a || x >= shown_[y >> 4].b) && shownPx_[y * CANVAS_PX + x] != c) n++; return n; }
+#endif
+  // For code that draws straight into memory. It must call mark() for what it draws, before it draws.
+  void*  getPointer() { if (lazy_ && ok_) wipe(); return px_[cur_]; }
+  void mark(int x0, int y0, int x1, int y1) {             // real pixels, x1 and y1 not included
+    if (!ok_) return;
+    if (lazy_) wipe();
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > CANVAS_PX) x1 = CANVAS_PX;
+    if (y1 > CANVAS_PX) y1 = CANVAS_PX;
+    if (x0 >= x1 || y0 >= y1) return;
+    Band* u = used_[cur_];
+    for (int i = y0 >> 4, e = (y1 - 1) >> 4; i <= e; i++) { if (x0 < u[i].a) u[i].a = x0; if (x1 > u[i].b) u[i].b = x1; }
+  }
+  // Where there's something on this canvas (one box round all of it). false: nothing
+  bool usedBox(int& x0, int& y0, int& x1, int& y1) {
+    if (lazy_) wipe();
+    x0 = y0 = CANVAS_PX; x1 = y1 = 0;
+    for (int i = 0; i < BANDS; i++) { const Band& u = used_[cur_][i]; if (u.a >= u.b) continue; x0 = min<int>(x0, u.a); x1 = max<int>(x1, u.b); y0 = min(y0, i * 16); y1 = min(i * 16 + 16, CANVAS_PX); }
+    return x0 < x1;
+  }
+  // "Everything outside this box is now plain c"
+  void settled(uint16_t c, int x0, int y0, int x1, int y1) { none(used_[cur_]); base_[cur_] = c; mark(x0, y0, x1, y1); }
+  // keep: go on drawing on the same picture afterwards (the update screens add to it bit by bit)
+  void present(bool keep) {
+    if (!ok_) return;
+    if (lazy_) wipe();
+    S3Panel::Rect r[S3Panel::RECTS]; int n = 0;
+    const Band* u = used_[cur_];
+    const bool all = base_[cur_] != shownBase_ || shownTurn_ != s3Turn;
+    sentPx = 0;
+    for (int i = 0; i < BANDS; i++) {
+      int a = all ? 0 : min(u[i].a, shown_[i].a), b = all ? CANVAS_PX : max(u[i].b, shown_[i].b);
+      if (a >= b) continue;
+      a &= ~1; b = min((b + 1) & ~1, CANVAS_PX);
+      const int y = i * 16, h = min(16, CANVAS_PX - y);
+      if (n && r[n - 1].y + r[n - 1].h == y) {            // join it to the strip above if that hardly adds anything
+        S3Panel::Rect& p = r[n - 1]; const int A = min<int>(p.x, a), B = max<int>(p.x + p.w, b);
+        if ((B - A) * (p.h + h) <= p.w * p.h + (b - a) * h + 1500) { sentPx += (B - A) * (p.h + h) - p.w * p.h; p.x = A; p.w = B - A; p.h += h; continue; }
+      }
+      S3Panel::Rect q = { (int16_t)a, (int16_t)y, (int16_t)(b - a), (int16_t)h }; r[n++] = q; sentPx += (b - a) * h;
+    }
+    uint32_t t = micros();
+    panel.push(px_[cur_], r, n, s3Turn);                  // (waits here if the last frame is still on its way)
+    waitUs = micros() - t;
+    memcpy(shown_, u, sizeof(shown_)); shownBase_ = base_[cur_]; shownTurn_ = s3Turn;
+    shownPx_ = px_[cur_];
+    if (keep) panel.waitIdle();
+    else { cur_ ^= 1; s_ = cur_ ? &s1_ : &s0_; }
+  }
+  void   pushSprite(int32_t, int32_t) { present(false); }
   uint16_t alphaBlend(uint8_t a, uint16_t f, uint16_t b) { return gfx_.alphaBlend(a, f, b); }
 
-  void fillSprite(uint32_t c) { s_.fillSprite(c); }
+  void fillSprite(uint32_t c) { lazy_ = true; lazyC_ = (uint16_t)c; }
   // rectangles: both edges are rounded, so neighbours always meet
-  void fillRect(float x, float y, float w, float h, uint32_t c) { int32_t a = kr(x), b = kr(y); s_.fillRect(a, b, kr(x + w) - a, kr(y + h) - b, c); }
+  void fillRect(float x, float y, float w, float h, uint32_t c) {
+    int32_t a = kr(x), b = kr(y), a2 = kr(x + w), b2 = kr(y + h);
+    if (a <= 0 && b <= 0 && a2 >= CANVAS_PX && b2 >= CANVAS_PX) { fillSprite(c); return; }      // that's the whole screen
+    if (a < 0) a = 0;
+    if (b < 0) b = 0;
+    if (a2 > CANVAS_PX) a2 = CANVAS_PX;
+    if (b2 > CANVAS_PX) b2 = CANVAS_PX;
+    if (a >= a2 || b >= b2 || !ok_) return;
+    mark(a, b, a2, b2);
+    const uint16_t v = (uint16_t)((c & 0xFFFF) >> 8 | (c & 0xFF) << 8);
+    for (int y = b; y < b2; y++) paint(px_[cur_] + y * CANVAS_PX + a, a2 - a, v);
+  }
   void drawRect(float x, float y, float w, float h, uint32_t c) {
     int32_t a = kr(x), b = kr(y), ww = kr(x + w) - a, hh = kr(y + h) - b;
-    s_.drawRect(a, b, ww, hh, c); s_.drawRect(a + 1, b + 1, ww - 2, hh - 2, c);
+    mark(a, b, a + ww, b + hh);
+    s_->drawRect(a, b, ww, hh, c); s_->drawRect(a + 1, b + 1, ww - 2, hh - 2, c);
   }
   void drawFastHLine(float x, float y, float w, uint32_t c) { fillRect(x, y, w, 1, c); }
   void drawFastVLine(float x, float y, float h, uint32_t c) { fillRect(x, y, 1, h, c); }
   void drawPixel(float x, float y, uint32_t c) { fillRect(x, y, 1, 1, c); }
-  void drawLine(float x0, float y0, float x1, float y1, uint32_t c) { s_.drawWideLine((x0 + 0.5f) * K, (y0 + 0.5f) * K, (x1 + 0.5f) * K, (y1 + 0.5f) * K, 1.9f, c); }
-  void drawWideLine(float x0, float y0, float x1, float y1, float w, uint32_t c, uint32_t bg = 0x00FFFFFF) { s_.drawWideLine(x0 * K, y0 * K, x1 * K, y1 * K, w * K, c, bg); }
-  void drawWedgeLine(float x0, float y0, float x1, float y1, float r0, float r1, uint32_t c, uint32_t bg = 0x00FFFFFF) { s_.drawWedgeLine(x0 * K, y0 * K, x1 * K, y1 * K, r0 * K, r1 * K, c, bg); }
-  void fillCircle(float x, float y, float r, uint32_t c) { s_.fillSmoothCircle(kr(x + 0.5f), kr(y + 0.5f), kr(r + 0.3f), c); }
-  void fillSmoothCircle(float x, float y, float r, uint32_t c, uint32_t bg = 0x00FFFFFF) { s_.fillSmoothCircle(kr(x + 0.5f), kr(y + 0.5f), kr(r + 0.3f), c, bg); }
+  void drawLine(float x0, float y0, float x1, float y1, uint32_t c) { drawWideLine(x0 + 0.5f, y0 + 0.5f, x1 + 0.5f, y1 + 0.5f, 1.9f / K, c); }
+  void drawWideLine(float x0, float y0, float x1, float y1, float w, uint32_t c, uint32_t bg = 0x00FFFFFF) { drawWedgeLine(x0, y0, x1, y1, w / 2, w / 2, c, bg); }
+  void drawWedgeLine(float x0, float y0, float x1, float y1, float r0, float r1, uint32_t c, uint32_t bg = 0x00FFFFFF) {
+    const float m = max(r0, r1) * K; x0 *= K; y0 *= K; x1 *= K; y1 *= K;
+    markF(min(x0, x1) - m, min(y0, y1) - m, max(x0, x1) + m, max(y0, y1) + m);
+    s_->drawWedgeLine(x0, y0, x1, y1, r0 * K, r1 * K, c, bg);
+  }
+  void fillCircle(float x, float y, float r, uint32_t c) { fillSmoothCircle(x, y, r, c); }
+  void fillSmoothCircle(float x, float y, float r, uint32_t c, uint32_t bg = 0x00FFFFFF) { int32_t a = kr(x + 0.5f), b = kr(y + 0.5f), q = kr(r + 0.3f); markF(a - q, b - q, a + q, b + q); s_->fillSmoothCircle(a, b, q, c, bg); }
   void drawCircle(float x, float y, float r, uint32_t c) {
     int32_t a = kr(x + 0.5f), b = kr(y + 0.5f), rr = kr(r);
-    s_.drawCircle(a, b, rr, c); s_.drawCircle(a, b, rr + 1, c);
+    markF(a - rr - 1, b - rr - 1, a + rr + 1, b + rr + 1);
+    s_->drawCircle(a, b, rr, c); s_->drawCircle(a, b, rr + 1, c);
   }
   void drawSmoothCircle(float x, float y, float r, uint32_t c, uint32_t bg) { drawSmoothArc(x, y, r + 1, r - 1, 0, 360, c, bg); }
-  void drawSmoothArc(float x, float y, float r, float ir, uint32_t a0, uint32_t a1, uint32_t c, uint32_t bg, bool ends = false) { s_.drawSmoothArc(kr(x + 0.5f), kr(y + 0.5f), kr(r), kr(ir), a0, a1, c, bg, ends); }
-  void fillEllipse(float x, float y, float rx, float ry, uint16_t c) { s_.fillEllipse(kr(x + 0.5f), kr(y + 0.5f), kr(rx), kr(ry), c); }
-  void fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) { s_.fillTriangle(kr(x0), kr(y0), kr(x1), kr(y1), kr(x2), kr(y2), c); }
-  void fillSmoothRoundRect(float x, float y, float w, float h, float r, uint32_t c, uint32_t bg = 0x00FFFFFF) { int32_t a = kr(x), b = kr(y); s_.fillSmoothRoundRect(a, b, kr(x + w) - a, kr(y + h) - b, kr(r), c, bg); }
+  void drawSmoothArc(float x, float y, float r, float ir, uint32_t a0, uint32_t a1, uint32_t c, uint32_t bg, bool ends = false) {
+    int32_t a = kr(x + 0.5f), b = kr(y + 0.5f), q = kr(r), m = q + (ends ? kr(r - ir) : 0) + 1;
+    markF(a - m, b - m, a + m, b + m);
+    s_->drawSmoothArc(a, b, q, kr(ir), a0, a1, c, bg, ends);
+  }
+  void fillEllipse(float x, float y, float rx, float ry, uint16_t c) { int32_t a = kr(x + 0.5f), b = kr(y + 0.5f), p = kr(rx), q = kr(ry); markF(a - p, b - q, a + p, b + q); s_->fillEllipse(a, b, p, q, c); }
+  void fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) {
+    markF(min(min(x0, x1), x2) * K, min(min(y0, y1), y2) * K, max(max(x0, x1), x2) * K, max(max(y0, y1), y2) * K);
+    s_->fillTriangle(kr(x0), kr(y0), kr(x1), kr(y1), kr(x2), kr(y2), c);
+  }
+  void fillSmoothRoundRect(float x, float y, float w, float h, float r, uint32_t c, uint32_t bg = 0x00FFFFFF) { int32_t a = kr(x), b = kr(y), ww = kr(x + w) - a, hh = kr(y + h) - b; markF(a, b, a + ww, b + hh); s_->fillSmoothRoundRect(a, b, ww, hh, kr(r), c, bg); }
   void fillRoundRect(float x, float y, float w, float h, float r, uint32_t c) { fillSmoothRoundRect(x, y, w, h, r, c); }
   void drawRoundRect(float x, float y, float w, float h, float r, uint32_t c) {
     int32_t a = kr(x), b = kr(y), ww = kr(x + w) - a, hh = kr(y + h) - b, rr = kr(r);
-    s_.drawRoundRect(a, b, ww, hh, rr, c); s_.drawRoundRect(a + 1, b + 1, ww - 2, hh - 2, rr - 1, c);
+    markF(a, b, a + ww, b + hh);
+    s_->drawRoundRect(a, b, ww, hh, rr, c); s_->drawRoundRect(a + 1, b + 1, ww - 2, hh - 2, rr - 1, c);
   }
 
-  void setTextDatum(uint8_t d) { s_.setTextDatum(d); }
-  void setTextColor(uint16_t c) { textcolor = c; s_.setTextColor(c); }
-  void setTextColor(uint16_t c, uint16_t bg) { textcolor = c; s_.setTextColor(c, bg, true); }
-  int16_t textWidth(const char* t, uint8_t f) { uint8_t g = font(f); return (int16_t)ceilf(s_.textWidth(t, g) / K); }
-  int16_t drawString(const char* t, float x, float y, uint8_t f) { uint8_t g = font(f); return (int16_t)(s_.drawString(t, kr(x), kr(y), g) / K); }
+  void setTextDatum(uint8_t d) { datum_ = d; both(d); }
+  void setTextColor(uint16_t c) { textcolor = c; s0_.setTextColor(c); s1_.setTextColor(c); }
+  void setTextColor(uint16_t c, uint16_t bg) { textcolor = c; s0_.setTextColor(c, bg, true); s1_.setTextColor(c, bg, true); }
+  int16_t textWidth(const char* t, uint8_t f) { uint8_t g = font(f); return (int16_t)ceilf(s_->textWidth(t, g) / K); }
+  int16_t drawString(const char* t, float x, float y, uint8_t f) {
+    uint8_t g = font(f);
+    const int w = s_->textWidth(t, g), X = kr(x), Y = kr(y), H = f == 1 ? 18 : f == 2 ? 28 : f == 4 ? 58 : 158;      // (a little taller than each font)
+    const int col = datum_ % 3, line = datum_ > 8 ? 3 : datum_ / 3;
+    const int l = col == 0 ? X : col == 1 ? X - w / 2 : X - w, u = line == 0 ? Y : line == 1 ? Y - H / 2 : Y - H;
+    markF(l - 4, u - 4, l + w + 6, u + (line == 3 ? H * 2 : H) + 6);
+    return (int16_t)(s_->drawString(t, X, Y, g) / K);
+  }
 };
 extern BuddyCanvas spr;
 
@@ -222,7 +415,7 @@ public:
   void setTextDatum(uint8_t d) { spr.setTextDatum(d); }
   void setTextColor(uint16_t c, uint16_t bg) { spr.setTextColor(c, bg); }
   void drawSmoothArc(float x, float y, float r, float ir, uint32_t a0, uint32_t a1, uint32_t c, uint32_t bg, bool e = false) { spr.drawSmoothArc(x, y, r, ir, a0, a1, c, bg, e); }
-  int16_t drawString(const char* t, float x, float y, uint8_t f) { int16_t w = spr.drawString(t, x, y, f); spr.pushSprite(0, 0); return w; }
+  int16_t drawString(const char* t, float x, float y, uint8_t f) { int16_t w = spr.drawString(t, x, y, f); spr.present(true); return w; }
   uint16_t alphaBlend(uint8_t a, uint16_t f, uint16_t b) { return spr.alphaBlend(a, f, b); }
 };
 

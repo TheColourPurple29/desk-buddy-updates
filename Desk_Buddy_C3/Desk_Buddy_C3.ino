@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.5.1"
+#define DESK_BUDDY_VERSION "3.5.2"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -829,6 +829,7 @@ char     relayIP[40] = "";
 uint16_t relayPort = RELAY_PORT;
 uint32_t lastMsgId = 0;
 bool     firstRelay = true;
+bool     relaySeen = false;                    // a relay has answered on this network, at least once (remembered)
 uint8_t  newsIdx = 0;
 uint32_t newsShownAt = 0;
 // QR code for the full news story (made by the relay)
@@ -1171,7 +1172,7 @@ bool pageEnabled(Page p) {
   switch (p) {
     case PG_FACE:    return true;
     case PG_WEATHER: return WEATHER_ON;
-    case PG_MUSIC:
+    case PG_MUSIC:   return wifiWanted && relaySeen;          // (Spotify still needs the relay on a PC: no relay, no page)
     case PG_NEWS:
     case PG_SCORES:  return wifiWanted;
     case PG_FOCUS:   return FOCUS_ON;
@@ -3070,24 +3071,32 @@ void crtApply() {
   static uint32_t glitchUntil = 0, nextGlitch = 0;
   static int gy = 0;
   const int W = CANVAS_PX, LINE = W > 240 ? 2 : 1;             // scanline thickness in real pixels
+  int ax = 0, ay = 0, bx = W, by = W;                          // where there's something to darken
+#if BUDDY_S3
+  if (!spr.usedBox(ax, ay, bx, by)) return;
+  if (COL_BG) { ax = ay = 0; bx = by = W; }
+  bx = min(W, bx + W / 60);
+  spr.mark(ax, ay, bx, by);
+#endif
   if (strong && now > nextGlitch) { nextGlitch = now + random(4000, 12000); glitchUntil = now + 90; gy = random(W / 12, W * 5 / 6); }
   if (strong && now < glitchUntil) {
     for (int y = gy; y < gy + W / 20 && y < W; y++) { uint16_t* row = px + y * W; memmove(row + W / 60, row, (W - W / 60) * 2); }
   }
   int band = ((int)((now / (strong ? 12 : 20)) % 300) - 30) * W / 240;   // rolling band, top to bottom
-  for (int y = 0; y < W; y++) {
+  for (int y = ay; y < by; y++) {
     uint8_t lvl = 0;
     if (y & LINE) lvl = strong ? 2 : 1;                           // scanlines
     else if (y >= band && y < band + W / 10) lvl = 1;              // the darker band rolling down
     if (!lvl) continue;
     uint16_t* row = px + y * W;
-    for (int x = 0; x < W; x++) if (row[x]) row[x] = crtDim(row[x], lvl);
+    for (int x = ax; x < bx; x++) if (row[x]) row[x] = crtDim(row[x], lvl);
   }
 }
 
 void render() {
   float t = millis() / 1000.0f;
 #if BUDDY_S3
+  epBegin();                                                 // (there are two canvases, taking turns)
   if (mvCheck) { drawMovesCheck(t); spr.pushSprite(0, 0); return; }
   if (movesDark() && !blNow) return;                         // face down: nothing to see, so don't draw it
 #endif
@@ -3114,6 +3123,29 @@ void render() {
   }
   crtApply();
   spr.pushSprite(0, 0);
+}
+
+// How fast is he running? Type "speed" in the serial monitor.
+#if BUDDY_S3
+#define FRAME_MS 25                                          // up to 40 pictures a second
+#else
+#define FRAME_MS 30                                          // ~33
+#endif
+uint32_t spFrames = 0, spSince = 0, spDraw = 0, spWait = 0, spSend = 0, spPx = 0, spWorst = 0;
+float    spFps = 0;
+char     spText[120] = "Speed: still counting";
+void speedNote(uint32_t us) {
+  spFrames++; spDraw += us; if (us > spWorst) spWorst = us;
+#if BUDDY_S3
+  spWait += spr.waitUs; spSend += panel.sendUs; spPx += spr.sentPx;
+#endif
+  uint32_t now = millis();
+  if (now - spSince < 5000) return;
+  spFps = spFrames * 1000.0f / (now - spSince);
+  float n = spFrames * 1000.0f;
+  snprintf(spText, sizeof(spText), "Speed: %.0f pictures/s, %.0f ms each (worst %lu, waiting %.0f), sending %.0f ms, %lu%% of the screen", spFps, spDraw / n, (unsigned long)(spWorst / 1000), spWait / n, spSend / n,
+           (unsigned long)((uint64_t)spPx * 100 / spFrames / ((uint32_t)CANVAS_PX * CANVAS_PX)));
+  spFrames = spDraw = spWait = spSend = spPx = spWorst = 0; spSince = now;
 }
 
 // ========================================================= weather fetch =====
@@ -3529,6 +3561,7 @@ void onRelayUpdate() {
   }
   if (firstRelay) Con.printf("Relay: connected (%d headlines, Spotify %s)\n", rd.newsCount, rd.spLinked ? "linked" : "not linked");
   firstRelay = false;
+  if (!relaySeen) { relaySeen = true; prefs.putBool("relay", true); }
   if (rd.newsCount && newsIdx >= rd.newsCount) newsIdx = 0;
 }
 
@@ -3841,6 +3874,9 @@ void handleCommand(String cmd) {
     Con.print("Moods: "); for (int i = 0; i < M_COUNT; i++) { Con.print(MOOD_NAMES[i]); Con.print(' '); } Con.println();
   } else if (lower == "status") {
     printStatus();
+    Con.println(spText);
+  } else if (lower == "speed") {
+    Con.println(spText);
   } else if (soulSerial(lower) || lifeSerial(lower)) {
   } else if (lower.startsWith("mood ")) {
     String m = lower.substring(5); m.trim();
@@ -4127,6 +4163,7 @@ void setup() {
 
   bootStep("loading memory");
   prefs.begin("buddy", false);
+  relaySeen = prefs.getBool("relay", false);
   newsLoadFeeds();
   updLoad();
   scLoad();
@@ -4155,7 +4192,11 @@ void setup() {
   bootStep(FW_MARK);
   bootStep("wifi");
   wifiStart();
+#if BUDDY_S3
+  if (wifiWanted) xTaskCreatePinnedToCore(netTask, "net", 12288, nullptr, 1, nullptr, 0);      // on the other core, so fetching news never makes him stutter
+#else
   if (wifiWanted) xTaskCreate(netTask, "net", 12288, nullptr, 1, nullptr);   // (bigger: reading https news feeds)
+#endif
 
   face = PRESETS[M_ASLEEP];
   lastInteraction = millis();
@@ -4195,13 +4236,15 @@ void loop() {
     imuUpdate(sdt);
   }
 
-  if (now - lastFrame >= 30) {               // ~33 fps
+  if (now - lastFrame >= FRAME_MS) {
+    const uint32_t drawT = micros();
     float dt = min(0.1f, (now - lastFrame) / 1000.0f);
     lastFrame = now;
     if (timeOK) getLocalTime(&now_tm, 0);
     brainUpdate(dt);
     menuTry(true); animate(dt); menuTry(false);             // (trying a look on: he moves in that style)
     render();
+    speedNote(micros() - drawT);
   }
 
   canvasBrain(now);
@@ -4228,6 +4271,7 @@ void loop() {
   if (now - lastAlive > 15000) {
     lastAlive = now;
     Con.printf("[alive] mood: %s, free memory %u (biggest piece %u)\n", MOOD_NAMES[mood], (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    Con.println(spText);
   }
   delay(1);
 }

@@ -28,7 +28,7 @@ jobs:
       - name: Build for the C3
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashMode=dio,FlashSize=4M" --output-dir out/c3 Desk_Buddy_C3
       - name: Build for the S3
-        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB,FlashSize=16M,PSRAM=opi" --output-dir out/s3 Desk_Buddy_C3
+        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=app3M_fat9M_16MB,FlashSize=16M,PSRAM=opi" --build-property "compiler.cpp.extra_flags=-O2" --build-property "compiler.c.extra_flags=-O2" --output-dir out/s3 Desk_Buddy_C3
       - name: Check them
         run: |
           BOOT="$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/2.0.14/tools/partitions/boot_app0.bin"

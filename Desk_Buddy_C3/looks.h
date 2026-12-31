@@ -24,6 +24,9 @@ static void epRadial(float cx, float cy, float rx, float ry, const uint16_t* lut
   const int32_t kx = (int32_t)(4096 / rx), ky = (int32_t)(4096 / ry), fx = (int32_t)(ox * 4096), fy = (int32_t)(oy * 4096);
   int x0 = max(0, (int)floorf(cx - rx)), x1 = min(CANVAS_PX - 1, (int)ceilf(cx + rx));
   const int32_t CX = (int32_t)(cx * 16), CY = (int32_t)(cy * 16);
+#if BUDDY_S3
+  spr.mark(x0, (int)floorf(cy - ry), x1 + 1, (int)ceilf(cy + ry) + 1);
+#endif
   for (int x = x0; x <= x1; x++) {
     float u = (x + 0.5f - cx) / rx; if (fabsf(u) >= 1) continue;
     float hy = ry * sqrtf(1 - u * u);

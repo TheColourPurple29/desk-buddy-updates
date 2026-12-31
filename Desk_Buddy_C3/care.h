@@ -75,10 +75,24 @@ static void camAim() {
 static inline uint32_t wide(uint16_t v) { uint32_t c = (uint16_t)((v >> 8) | (v << 8)); return (c | c << 16) & 0x07E0F81Fu; }
 static inline uint32_t blend5(uint32_t a, uint32_t b, uint32_t f) { return ((a * (32 - f) + b * f) >> 5) & 0x07E0F81Fu; }
 template<typename T> static void camRows(T* px, float ox, T bg) {
-  const int W = CANVAS_PX, X0 = max(0, (int)lroundf(ox * EKS)), X1 = min(W, (int)lroundf((ox + 240) * EKS));
+  const int W = CANVAS_PX; int X0 = max(0, (int)lroundf(ox * EKS)), X1 = min(W, (int)lroundf((ox + 240) * EKS)), Y0 = 0, Y1 = W;
+#if BUDDY_S3
+  // only where he is now, and where he'll end up: the rest is background before and after
+  const int L = X0, R = X1; int ux0, uy0, ux1, uy1;
+  if (!spr.usedBox(ux0, uy0, ux1, uy1)) return;
+  ux0 = max(ux0, L); ux1 = min(ux1, R); if (ux0 >= ux1) return;
+  const float mx = (120 + ox) * EKS, my = fcY * AK * EKS, m0 = 120 * EKS;
+  int dx0 = max(L, (int)floorf(mx + (ux0 - mx) * fcZ) - 2), dx1 = min(R, (int)ceilf(mx + (ux1 - mx) * fcZ) + 2), dy0 = max(0, (int)floorf(my + (uy0 - m0) * fcZ) - 2), dy1 = min(W, (int)ceilf(my + (uy1 - m0) * fcZ) + 2);
+  if (dx0 >= dx1 || dy0 >= dy1) { dx0 = ux0; dx1 = ux1; dy0 = uy0; dy1 = uy1; }
+  X0 = min(ux0, dx0); X1 = max(ux1, dx1); Y0 = min(uy0, dy0); Y1 = max(uy1, dy1);
+  spr.mark(X0, Y0, X1, Y1);
+  const int lx = max(L, X0 - 2), rx = min(R, X1 + 2);
+#else
+  const int lx = X0, rx = X1;
+#endif
   static int16_t xi[CANVAS_PX]; static uint8_t xf[CANVAS_PX]; static T line[CANVAS_PX];
   const float cx = (120 + ox) * EKS, cy = fcY * AK * EKS, mid = 120 * EKS, r = 1 / fcZ;
-  for (int x = X0; x < X1; x++) { float s = cx + (x + 0.5f - cx) * r - 0.5f; int i = (int)floorf(s); xi[x] = i < X0 || i + 1 >= X1 ? -1 : i; xf[x] = (uint8_t)((s - i) * 32); }
+  for (int x = X0; x < X1; x++) { float s = cx + (x + 0.5f - cx) * r - 0.5f; int i = (int)floorf(s); xi[x] = i < lx || i + 1 >= rx ? -1 : i; xf[x] = (uint8_t)((s - i) * 32); }
   auto one = [&](int y) {
     float s = mid + (y + 0.5f - cy) * r - 0.5f; int j = (int)floorf(s); uint32_t fy = (uint32_t)((s - j) * 32);
     T* out = px + y * W;
@@ -95,8 +109,12 @@ template<typename T> static void camRows(T* px, float ox, T bg) {
   };
   // it's done in place: start where a row lands on itself, and work outwards, so nothing is read after it's been written over
   int turn = fcZ > 0.999f ? (cy < mid ? 0 : W) : (int)clampf(ceilf((cy - mid * fcZ) / (1 - fcZ)), 0, W);
-  for (int y = turn; y < W; y++) one(y);
-  for (int y = turn - 1; y >= 0; y--) one(y);
+  turn = (int)clampf((float)turn, (float)Y0, (float)Y1);
+  for (int y = turn; y < Y1; y++) one(y);
+  for (int y = turn - 1; y >= Y0; y--) one(y);
+#if BUDDY_S3
+  if (ox == 0) spr.settled(swap16((uint16_t)bg), dx0, dy0, dx1, dy1);
+#endif
 }
 static void camMove(float ox, uint16_t bg) {
   if (fcZ > 0.999f && fabsf(fcY - 233) < 0.5f) return;

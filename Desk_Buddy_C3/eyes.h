@@ -147,6 +147,24 @@ static void epColumn(int x, int t0, int t1, int b0, int b1, int side, uint16_t c
   int ta = min(t0, t1), tb = max(t0, t1), ba = min(b0, b1), bb = max(b0, b1);
   if (bb <= ta) return;
   int y0 = max(0, ta >> 4), y1 = min(CANVAS_PX - 1, (bb - 1) >> 4), td = tb - ta + 16, bd = bb - ba + 16;
+#if BUDDY_S3
+  if (y0 > y1) return;
+  spr.mark(x, y0, x + 1, y1 + 1);
+  uint16_t* p = (uint16_t*)epBuf + y0 * CANVAS_PX + x;
+  uint16_t solid = swap16(c); const int ys = max(y0, (tb + 15) >> 4), ye = min(y1, (ba >> 4) - 1);      // these rows are covered from edge to edge
+  for (int y = y0; y <= y1; y++, p += CANVAS_PX) {
+    int a = side;
+    if (y < ys || y > ye) {
+      int ct = (y + 1) * 16 - ta, cb = bb - y * 16;
+      if (ct < td) a = a * ct / td;
+      if (cb < bd) a = a * cb / bd;
+      if (a <= 0) continue;
+    }
+    if (rows) { int r = y - rowY; r = r < 0 ? 0 : r >= rowN ? rowN - 1 : r; c = rows[r * 2 + ((x ^ y) & 1)]; solid = swap16(c); }
+    *p = a >= 32 ? solid : swap16(blend565(c, swap16(*p), a));
+  }
+  return;
+#endif
   for (int y = y0; y <= y1; y++) {
     int a = side;
     int ct = (y + 1) * 16 - ta, cb = bb - y * 16;
@@ -207,21 +225,25 @@ static uint16_t pack565(float r, float g, float b, int dither) {         // dith
 // ---- glow: a small blurred copy of his eyes, stretched back over the screen (S3 only)
 #define GC 60                                                // cells across; each is 8 real pixels
 static uint8_t gA[GC][GC], gB[GC][GC];
-static void glowClear() { memset(gA, 0, sizeof(gA)); }
+static int gX0, gX1, gY0, gY1;                              // the cells that have anything in them
+static void glowClear() { memset(gA, 0, sizeof(gA)); gX0 = gY0 = GC; gX1 = gY1 = -1; }
 static void glowAdd(const Cols& c) {
   for (int i = 0; i < c.n; i += 2) {
     int gx = (c.x0 + i) >> 3; if (gx < 0 || gx >= GC) continue;
     int t = c.top[i] >> 4, b = c.bot[i] >> 4;
     for (int gy = max(0, t >> 3); gy < GC && gy * 8 < b; gy++) {
       int o = min(b, gy * 8 + 8) - max(t, gy * 8);
-      if (o > 0) gA[gy][gx] = min(255, gA[gy][gx] + o * 8 - (o >> 3));
+      if (o > 0) { gA[gy][gx] = min(255, gA[gy][gx] + o * 8 - (o >> 3)); gX0 = min(gX0, gx); gX1 = max(gX1, gx); gY0 = min(gY0, gy); gY1 = max(gY1, gy); }
     }
   }
 }
 static void glowBlur(int r) {
+  if (gX1 < 0) return;
+  gX0 = max(0, gX0 - 2 * r); gX1 = min(GC - 1, gX1 + 2 * r); gY0 = max(0, gY0 - 2 * r); gY1 = min(GC - 1, gY1 + 2 * r);
+  const int n = 2 * r + 1, m = 65536 / n + 1;               // (a running total, and no dividing)
   for (int pass = 0; pass < 2; pass++) {
-    for (int y = 0; y < GC; y++) for (int x = 0; x < GC; x++) { int s = 0; for (int k = -r; k <= r; k++) if (x + k >= 0 && x + k < GC) s += gA[y][x + k]; gB[y][x] = s / (2 * r + 1); }
-    for (int y = 0; y < GC; y++) for (int x = 0; x < GC; x++) { int s = 0; for (int k = -r; k <= r; k++) if (y + k >= 0 && y + k < GC) s += gB[y + k][x]; gA[y][x] = s / (2 * r + 1); }
+    for (int y = gY0; y <= gY1; y++) { int s = 0; for (int x = gX0; x < min(GC, gX0 + r); x++) s += gA[y][x]; for (int x = gX0; x <= gX1; x++) { if (x + r < GC) s += gA[y][x + r]; if (x - r - 1 >= gX0) s -= gA[y][x - r - 1]; gB[y][x] = (uint8_t)(s * m >> 16); } }
+    for (int x = gX0; x <= gX1; x++) { int s = 0; for (int y = gY0; y < min(GC, gY0 + r); y++) s += gB[y][x]; for (int y = gY0; y <= gY1; y++) { if (y + r <= gY1) s += gB[y + r][x]; if (y - r - 1 >= gY0) s -= gB[y - r - 1][x]; gA[y][x] = (uint8_t)(s * m >> 16); } }
   }
 }
 static void glowPaint(uint32_t hex, float strength) {
@@ -229,7 +251,9 @@ static void glowPaint(uint32_t hex, float strength) {
   uint16_t C = RGB565(hex);
   for (int i = 0; i <= 64; i++) lut[i] = swap16(tft.alphaBlend((uint8_t)min(255.0f, i * 4 * strength), C, COL_BG));
   uint16_t* px = (uint16_t*)epBuf;
-  for (int gy = 0; gy < GC - 1; gy++) for (int gx = 0; gx < GC - 1; gx++) {
+  if (gX1 < 0) return;
+  spr.mark(gX0 * 8 - 4, gY0 * 8 - 4, gX1 * 8 + 12, gY1 * 8 + 12);
+  for (int gy = max(0, gY0 - 1); gy < min(GC - 1, gY1 + 1); gy++) for (int gx = max(0, gX0 - 1); gx < min(GC - 1, gX1 + 1); gx++) {
     int a = gA[gy][gx], b = gA[gy][gx + 1], c = gA[gy + 1][gx], d = gA[gy + 1][gx + 1];
     if (!(a | b | c | d)) continue;
     int X = gx * 8 + 4, Y = gy * 8 + 4;                      // between the middles of four cells

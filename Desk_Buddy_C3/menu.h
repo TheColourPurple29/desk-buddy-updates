@@ -302,6 +302,9 @@ static void thumbBlit(uint8_t t, float x, float y, bool clock) {
   int h = mpx(TH), w = clock ? h : mpx(TW), X = mpx(x), Y = mpx(y);
   float r = clock ? h / 2.0f : mpx(11);
   if (!epBegin()) return;
+#if BUDDY_S3
+  spr.mark(X, Y, X + w, Y + h);
+#endif
   for (int j = 0; j < h; j++) {
     float d = max(r - j - 0.5f, j + 0.5f - (h - r));
     int in = d > 0 ? (int)ceilf(r - sqrtf(max(0.0f, r * r - d * d))) : 0;             // rounded corners
@@ -315,6 +318,9 @@ template<typename T> static void menuShrink(T* px, uint16_t bgc) {
   const int W = CANVAS_PX, D = mpx(TRY_D), X = mpx(TRY_X), Y = mpx(TRY_Y);
   const float r = (float)W / D;
   const T bg = sizeof(T) == 1 ? (T)to332(bgc) : (T)swap16(bgc);
+#if BUDDY_S3
+  spr.mark(0, 0, W, W);
+#endif
   for (int j = 0; j < D; j++)                               // into the corner first: it never writes over what it still has to read
     for (int i = 0; i < D; i++) {
       uint16_t c = cvAvg(i * r, j * r, r);
@@ -331,6 +337,9 @@ template<typename T> static void menuShrink(T* px, uint16_t bgc) {
   }
   for (int i = 0; i < Y * W; i++) px[i] = bg;
   for (int i = (Y + D) * W; i < W * W; i++) px[i] = bg;
+#if BUDDY_S3
+  spr.settled(bgc, X, Y, X + D, Y + D);
+#endif
 }
 
 static bool mvReady = false;                                // the large preview is already on the canvas
