@@ -38,8 +38,8 @@ static void memoPath(char* b, size_t n, uint16_t id) { snprintf(b, n, "/m/%05u.a
 static void memoRoom() { uint32_t f = FFat.freeBytes(); mmFree = f > 60000 ? (f - 60000) / (SND_RATE / 2) : 0; }
 static void memoScan() {                                      // (runs in the job)
   static Memo got[MEMO_MAX]; int n = 0;
-  File d = FFat.open("/m");
-  if (d) for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+  fs::File d = FFat.open("/m");
+  if (d) for (fs::File f = d.openNextFile(); f; f = d.openNextFile()) {
     const char* p = f.name(); const char* s = strrchr(p, '/'); if (s) p = s + 1;
     int id = atoi(p); MemoHdr h;
     if (id > 0 && f.read((uint8_t*)&h, sizeof(h)) == sizeof(h) && !memcmp(h.magic, "BMEM", 4)) {
@@ -67,7 +67,7 @@ static void jobWork() {
     case JB_SAVE: {
       MemoHdr h; memset(&h, 0, sizeof(h)); memcpy(h.magic, "BMEM", 4); h.samples = jbSamples; h.when = jbWhen;
       jbId = ++mmTop; memoPath(p, sizeof(p), jbId);
-      File f = FFat.open(p, "w");
+      fs::File f = FFat.open(p, "w");
       if (f) {
         ok = f.write((const uint8_t*)&h, sizeof(h)) == sizeof(h);
         const uint32_t n = (jbSamples + 1) / 2;
@@ -76,12 +76,12 @@ static void jobWork() {
       }
       memoScan(); break; }
     case JB_LOAD: {
-      memoPath(p, sizeof(p), jbId); File f = FFat.open(p, "r"); const uint32_t n = (jbSamples + 1) / 2;
+      memoPath(p, sizeof(p), jbId); fs::File f = FFat.open(p, "r"); const uint32_t n = (jbSamples + 1) / 2;
       if (f) { f.seek(sizeof(MemoHdr)); uint32_t i = 0; while (i < n) { int k = f.read(jbBuf + i, min<uint32_t>(8192, n - i)); if (k <= 0) break; i += k; } ok = i == n; f.close(); }
       break; }
     case JB_DEL: memoPath(p, sizeof(p), jbId); ok = FFat.remove(p); memoScan(); break;
     case JB_NAME: {
-      memoPath(p, sizeof(p), jbId); File f = FFat.open(p, "r+");
+      memoPath(p, sizeof(p), jbId); fs::File f = FFat.open(p, "r+");
       if (f) { f.seek(offsetof(MemoHdr, name)); ok = f.write((const uint8_t*)jbName, 24) == 24; f.close(); }
       memoScan(); break; }
     case JB_PING: ok = memoPing(); break;
@@ -323,7 +323,7 @@ void drawMemoPage(float ox, float t) {
 // ------------------------------------------------------------- the phone ----
 static volatile bool dlBusy = false; static WiFiClient dlC; static uint16_t dlId = 0; static uint32_t dlN = 0;
 static void dlWork() {                                        // unpacks a memo into an ordinary WAV file as it's sent
-  char p[24]; memoPath(p, sizeof(p), dlId); File f = FFat.open(p, "r");
+  char p[24]; memoPath(p, sizeof(p), dlId); fs::File f = FFat.open(p, "r");
   if (f) {
     const uint32_t bytes = dlN * 2, total = bytes + 36, rate = SND_RATE, brate = SND_RATE * 2, sixteen = 16; const uint16_t one = 1, two = 2, bits = 16;
     uint8_t h[44]; memcpy(h, "RIFF", 4); memcpy(h + 4, &total, 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 16, &sixteen, 4); memcpy(h + 20, &one, 2); memcpy(h + 22, &one, 2); memcpy(h + 24, &rate, 4); memcpy(h + 28, &brate, 4); memcpy(h + 32, &two, 2); memcpy(h + 34, &bits, 2); memcpy(h + 36, "data", 4); memcpy(h + 40, &bytes, 4);
