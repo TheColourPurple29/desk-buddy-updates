@@ -1,4 +1,4 @@
-# Desk Buddy 3.6: install and update guide
+# Desk Buddy 3.6.1: install and update guide
 
 **Already have a Buddy?** Go to **"Updating"** just below.
 **Setting up from nothing?** Skip to **"Full install"**.
@@ -25,7 +25,7 @@ Do this once, and he'll manage by himself after that.
 **Or by USB, from Chrome or Edge on your PC:** open https://thecolourpurple29.github.io/desk-buddy-updates/ and follow the steps.
 **Leave "Erase device" unticked**, or his memories go.
 
-**You should see:** System > Updates shows **3.6**, and the Care page has Buddy in his room with rings all round him. His age,
+**You should see:** System > Updates shows **3.6.1**, and the Care page has Buddy in his room with rings all round him. His age,
 tricks, settings, memories and best scores are all kept. If he's grown up, he'll be wearing his new look.
 
 **Skipped a version?** That's fine, 3.6 has everything in it. Each version has its own section below.
@@ -33,6 +33,13 @@ tricks, settings, memories and best scores are all kept. If he's grown up, he'll
 **On something older than 2.7?** Use the USB way above.
 
 ---
+
+## New in 3.6.1: quicker on the S3
+
+- **Less work for each picture:** his glow and all the thick lines are drawn a faster way. He looks the same.
+- **Less waiting:** he only asks the touch screen for news when it has some, instead of 50 times a second.
+- **The Speed test says where the time goes:** a small line under the score, in thousandths of a second. If he's still slow,
+  a photo of that line shows what to fix next.
 
 ## New in 3.6: voice memos and a hardware check (S3 board only)
 
