@@ -21,9 +21,9 @@ static const uint8_t MG_PET[]   = { SI_PET, SI_NAME, SI_CHAR, SI_ASKS, SI_DIFF, 
 static const uint8_t MG_FOCUS[] = { SI_FOCUS, SI_SHORT, SI_LONG, SI_EVERY, SI_WATER, SI_MOVE, SI_GRASS, SI_SPEECH };
 static const uint8_t MG_CLOCK[] = { SI_CLOCK, SI_CHOME, SI_CSKIN, SI_CWX, SI_C24, SI_TIMERPG };
 static const uint8_t MG_PLAY[]  = { SI_SPORTS, SI_BOARD, SI_GAMES };
-static const uint8_t MG_SYS[]   = { SI_WIFI, SI_UPDATES, SI_BRIGHT,
+static const uint8_t MG_SYS[]   = { SI_BRIGHT, SI_WIFI, SI_UPDATES,
 #if BUDDY_S3
-                                    SI_VOL, SI_HW, SI_BATTERY, SI_FEEL, SI_TURN, SI_FEELCHK,
+                                    SI_HW, SI_BATTERY, SI_FEEL, SI_TURN, SI_FEELCHK,
 #endif
 };
 // Icons: strokes in a 24 x 24 box. 99 = lift the pen; 98, x, y, r = a circle.
@@ -53,7 +53,6 @@ static const uint16_t MN_LONG[]   = { 10, 15, 20, 25, 30, 45 };
 static const uint16_t MN_EVERY[]  = { 2, 3, 4, 5, 6 };
 static const uint16_t MN_WATER[]  = { 0, 30, 45, 60, 90, 120, 180, 240 };
 static const uint16_t MN_GRASS[]  = { 0, 60, 120, 180, 240, 360, 480 };
-static const uint16_t MN_BRIGHT[] = { 26, 51, 77, 102, 128, 153, 179, 204, 230, 255 };
 
 static const uint16_t* menuNums(uint8_t si, uint8_t& n) {
   #define MN(a) { n = sizeof(a) / sizeof(a[0]); return a; }
@@ -64,13 +63,12 @@ static const uint16_t* menuNums(uint8_t si, uint8_t& n) {
     case SI_EVERY: MN(MN_EVERY)
     case SI_WATER: case SI_MOVE: MN(MN_WATER)
     case SI_GRASS: MN(MN_GRASS)
-    case SI_BRIGHT: MN(MN_BRIGHT)
     default: n = 0; return nullptr;
   }
   #undef MN
 }
 static bool menuIsLook(uint8_t si) { return si == SI_LOOK || si == SI_CHAR || si == SI_BOARD || si == SI_EYE || si == SI_STYLE || si == SI_PUPILS || si == SI_PUPILCOL || si == SI_MOUTH || si == SI_MOTION || si == SI_BG || si == SI_ACC || si == SI_CRT || si == SI_CSKIN; }
-static bool menuIsOpen(uint8_t si) { return si == SI_WIFI || si == SI_UPDATES || si == SI_LAB || si == SI_SPORTS || si == SI_NAME || si == SI_BATTERY || si == SI_FEELCHK || si == SI_RESTART || si == SI_HW || si == SI_VOL; }
+static bool menuIsOpen(uint8_t si) { return si == SI_WIFI || si == SI_UPDATES || si == SI_LAB || si == SI_SPORTS || si == SI_NAME || si == SI_BATTERY || si == SI_FEELCHK || si == SI_RESTART || si == SI_HW || si == SI_BRIGHT; }
 
 static uint8_t menuCount(uint8_t si) {
   uint8_t n;
@@ -111,7 +109,7 @@ static void menuSet(uint8_t si, uint8_t k) {                // only changes ST: 
   uint8_t n; const uint16_t* v = menuNums(si, n);
   switch (si) {
     case SI_FOCUS: ST.focusMin = v[k]; break;    case SI_SHORT: ST.shortMin = v[k]; break;  case SI_LONG: ST.longMin = v[k]; break;   case SI_EVERY: ST.longEvery = v[k]; break;
-    case SI_WATER: ST.waterMin = v[k]; break;    case SI_MOVE: ST.moveMin = v[k]; break;    case SI_GRASS: ST.grassMin = v[k]; break; case SI_BRIGHT: ST.brightness = v[k]; break;
+    case SI_WATER: ST.waterMin = v[k]; break;    case SI_MOVE: ST.moveMin = v[k]; break;    case SI_GRASS: ST.grassMin = v[k]; break;
     case SI_EYE: ST.eyeColor = EYE_PRESETS[k]; break;
     case SI_PUPILCOL: ST.pupilColor = PUPIL_PRESETS[k]; if (!ST.pupils) ST.pupils = 2; break;      // (a pupil colour needs pupils)
     case SI_STYLE: ST.eyeStyle = k; break;       case SI_PUPILS: ST.pupils = k; break;      case SI_MOUTH: ST.mouthStyle = k; break;  case SI_MOTION: ST.motion = k ? 0 : 1; break;
@@ -135,7 +133,6 @@ static void menuCommit(uint8_t si, uint8_t k) {
   if (si == SI_WATER) nextWater = now + ST.waterMin * 60000UL;
   if (si == SI_MOVE)  nextMove  = now + ST.moveMin * 60000UL;
   if (si == SI_GRASS) nextGrass = now + ST.grassMin * 60000UL;
-  if (si == SI_BRIGHT) blTarget = BRIGHTNESS;
   settingsChangedHere();
   petDirty = true;
 }
@@ -450,8 +447,7 @@ static void drawMenuEdit(float X) {
   char big[12] = "";
   if (v) {
     uint16_t m = v[mvK];
-    if (mvItem == SI_BRIGHT)     { snprintf(big, sizeof(big), "%d", (m * 100 + 127) / 255); unit = "percent"; }
-    else if (mvItem == SI_EVERY) { snprintf(big, sizeof(big), "%u", m); unit = "focuses"; }
+    if (mvItem == SI_EVERY) { snprintf(big, sizeof(big), "%u", m); unit = "focuses"; }
     else if (m && mvItem >= SI_WATER && m % 60 == 0) { snprintf(big, sizeof(big), "%u", m / 60); unit = m == 60 ? "hour" : "hours"; }
     else if (m)                  { snprintf(big, sizeof(big), "%u", m); unit = "minutes"; }
   }
@@ -555,7 +551,6 @@ static void menuStep(int d) {                               // the next page, or
   int n = menuCount(mvItem); uint8_t nn;
   if (mvView == MV_EDIT && menuNums(mvItem, nn)) mvK = constrain((int)mvK + d, 0, n - 1);     // numbers stop at the ends
   else mvK = (mvK + n + d) % n;
-  if (mvView == MV_EDIT && mvItem == SI_BRIGHT) blTarget = MN_BRIGHT[mvK];                    // see it as you change it
 }
 static void menuPhone() { labUiOpen(MG[mvGroup].path, MG[mvGroup].name); }
 
@@ -645,4 +640,15 @@ void menuBrain(uint32_t now) {
   }
   if (here && !wasHere && mvView == MV_PICK && !thumbsAlloc()) menuBackToList();    // back from the code
   wasHere = here; wasLab = lab;
+}
+
+// His face, small, anywhere on the screen (466 grid), in whatever mood suits.
+static void miniFace(Mood m, float z, float y, float ox, float t, float lx = 0, float ly = 0, float lids = -1) {
+  Pose was = poseTake(); const float z0 = fcZ, y0 = fcY, fz = formZ, ed = eyeDrop, px = pageX; const uint32_t tint = petTint;
+  poseCalm(); face = PRESETS[m]; mood = m; if (lids >= 0) face.lidT = lids;
+  for (int i = 0; i < 2; i++) { eyeX[i].p = lx; eyeY[i].p = ly; eyeBlink[i] = was.b[i]; }
+  lookX = lx; lookY = ly; headX.p = lx * 0.6f; formZ = 1; eyeDrop = 0; petTint = 0; pageX = ox;
+  drawFace(t);
+  poseSet(was); fcZ = z; fcY = y; camMove(ox, COL_BG);
+  fcZ = z0; fcY = y0; formZ = fz; eyeDrop = ed; petTint = tint; pageX = px; aOx = ox; spr.setTextDatum(MC_DATUM); epBegin();
 }

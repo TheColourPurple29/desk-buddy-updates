@@ -1,4 +1,4 @@
-# Desk Buddy 3.6.1: install and update guide
+# Desk Buddy 3.7: install and update guide
 
 **Already have a Buddy?** Go to **"Updating"** just below.
 **Setting up from nothing?** Skip to **"Full install"**.
@@ -25,14 +25,24 @@ Do this once, and he'll manage by himself after that.
 **Or by USB, from Chrome or Edge on your PC:** open https://thecolourpurple29.github.io/desk-buddy-updates/ and follow the steps.
 **Leave "Erase device" unticked**, or his memories go.
 
-**You should see:** System > Updates shows **3.6.1**, and the Care page has Buddy in his room with rings all round him. His age,
+**You should see:** System > Updates shows **3.7**, and the Care page has Buddy in his room with rings all round him. His age,
 tricks, settings, memories and best scores are all kept. If he's grown up, he'll be wearing his new look.
 
-**Skipped a version?** That's fine, 3.6 has everything in it. Each version has its own section below.
+**Skipped a version?** That's fine, 3.7 has everything in it. Each version has its own section below.
 
 **On something older than 2.7?** Use the USB way above.
 
 ---
+
+## New in 3.7: volume and brightness in one place
+
+**Swipe down from the top edge** of any page. (Not while you're in a game: swipes belong to the game.) It's also the first line in
+Settings > System.
+
+- **Left edge:** slide a finger along it for brightness. The screen changes as you go.
+- **Right edge:** the same for volume. He makes a small sound when you let go, so you can judge it. (S3 only: the C3 board has no speaker.)
+- **Tap the speaker** for silence, and tap it again to go back.
+- **To close:** tap his face, swipe up, or leave it for six seconds.
 
 ## New in 3.6.1: quicker on the S3
 
@@ -73,8 +83,6 @@ Go to Settings > System > **Hardware check**. Tap **Check all** to go through ev
 | **Battery** | See whether he can find one, and how full it is |
 | **Wi-Fi** | See how strong the signal is where he sits |
 | **Speed** | See how many pictures a second he manages |
-
-**Volume** has its own line in Settings > System too.
 
 ## New in 3.5.2: faster on the S3
 
