@@ -1,4 +1,4 @@
-# Desk Buddy 3.7: install and update guide
+# Desk Buddy 3.7.1: install and update guide
 
 **Already have a Buddy?** Go to **"Updating"** just below.
 **Setting up from nothing?** Skip to **"Full install"**.
@@ -25,14 +25,24 @@ Do this once, and he'll manage by himself after that.
 **Or by USB, from Chrome or Edge on your PC:** open https://thecolourpurple29.github.io/desk-buddy-updates/ and follow the steps.
 **Leave "Erase device" unticked**, or his memories go.
 
-**You should see:** System > Updates shows **3.7**, and the Care page has Buddy in his room with rings all round him. His age,
+**You should see:** System > Updates shows **3.7.1**, and the Care page has Buddy in his room with rings all round him. His age,
 tricks, settings, memories and best scores are all kept. If he's grown up, he'll be wearing his new look.
 
-**Skipped a version?** That's fine, 3.7 has everything in it. Each version has its own section below.
+**Skipped a version?** That's fine, 3.7.1 has everything in it. Each version has its own section below.
 
 **On something older than 2.7?** Use the USB way above.
 
 ---
+
+## New in 3.7.1: gentle charging (S3 board only)
+
+**Install this before you plug in a battery.** Buddy now sets the charging speed himself, and checks it every 20 seconds:
+
+- **300 mA, stopping at 4.2 V.** An empty 1200 mAh battery takes very roughly 5 hours, or longer while he's awake.
+- If he can't set it, he turns charging off.
+
+**What to buy:** a 3.7 V LiPo that charges to 4.2 V (not 4.35 V), with a built-in protection circuit, **at least 1000 mAh**, and an
+MX1.25 2-pin plug. Never fit a smaller one. Check with a multimeter that the plug's + meets the board's + before you connect it.
 
 ## New in 3.7: volume and brightness in one place
 

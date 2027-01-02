@@ -516,12 +516,34 @@ int pmuRead(uint8_t reg) {
   if (Wire.requestFrom((uint8_t)PMU_ADDR, (uint8_t)1) != 1) return -1;
   return Wire.read();
 }
+static bool pmuWrite(uint8_t reg, uint8_t v) { Wire.beginTransmission(PMU_ADDR); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; }
+static bool pmuSet(uint8_t reg, uint8_t mask, uint8_t v) {  // change some bits, and make sure it took
+  int r = pmuRead(reg); if (r < 0) return false;
+  if ((r & mask) == v) return true;
+  if (!pmuWrite(reg, (r & ~mask) | v)) return false;
+  r = pmuRead(reg); return r >= 0 && (r & mask) == v;
+}
+// How the battery is charged. The chip's own default depends on how the factory set it up, so Buddy always sets it himself.
+// 300 mA to 4.2 V is gentle on a battery of 1000 mAh or more. DON'T raise it without checking what your battery allows.
+bool batGentle = false;                                   // every setting was checked
+bool chargeGentle() {
+  const bool ok = pmuSet(0x62, 0x1F, 0x09)                // main charge: 300 mA
+      & pmuSet(0x64, 0x07, 0x03)                          // stop at 4.2 V
+      & pmuSet(0x61, 0x0F, 0x02)                          // waking a flat battery: 50 mA
+      & pmuSet(0x63, 0x1F, 0x11)                          // full when the current falls to 25 mA, then stop
+      & pmuSet(0x65, 0x03, 0x01)                          // slow down if the chip reaches 80 C: he lives in a plastic box
+      & pmuSet(0x30, 0x02, 0x00);                         // the board has no battery thermometer, so don't read one
+  const bool on = pmuSet(0x18, 0x02, ok ? 0x02 : 0x00);   // no charging at all unless all of that took
+  if (ok != batGentle) Con.println(ok ? "Battery: charging is set to 300 mA, 4.2 V" : "Battery: couldn't set the charging speed, so charging is off");
+  return batGentle = ok && on;
+}
 void batteryUpdate(uint32_t now) {
   static uint32_t next = 0;
   if ((int32_t)(now - next) < 0) return;
   next = now + 20000;
   int st = pmuRead(0x00);
   if (st < 0) { batPct = -1; return; }
+  chargeGentle();                                         // (the chip forgets when it loses all power)
   batUsb = st & 0x20;                                     // USB power is good
   int p = (st & 0x08) ? pmuRead(0xA4) : -1;               // a battery is fitted: how full
   batPct = (p >= 0 && p <= 100) ? p : -1;

@@ -265,7 +265,7 @@
   #error "Please install ArduinoJson version 7 (Library Manager)"
 #endif
 
-#define DESK_BUDDY_VERSION "3.7"
+#define DESK_BUDDY_VERSION "3.7.1"
 const char FW_MARK[] = "DBFW:" DESK_BUDDY_VERSION;   // lets the relay read the version from an uploaded .bin
 
 // ---- live settings (start from the defaults above; the relay can change them)
@@ -4202,6 +4202,9 @@ void setup() {
   delay(60);
   bootStep("starting touch + motion");
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+#if BUDDY_S3
+  chargeGentle();                                         // before anything else: see board_s3.h
+#endif
   touchInit();
 #if BUDDY_S3
   pinMode(PIN_TP_INT, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(PIN_TP_INT), tpISR, FALLING);
