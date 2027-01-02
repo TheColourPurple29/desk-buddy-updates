@@ -4108,7 +4108,7 @@ void scoresPageOpened() {
 const char* batteryText(char* buf, size_t n) {
 #if BUDDY_S3
   if (batPct < 0) return "Not fitted";
-  snprintf(buf, n, batUsb ? "%d%% (USB)" : "%d%%", batPct);
+  snprintf(buf, n, !batUsb ? "%d%%" : !batGentle ? "%d%% no charge" : batTemp > 0 ? "%d%% too warm" : batTemp < 0 ? "%d%% too cold" : "%d%% (USB)", batPct);
   return buf;
 #else
   (void)buf; (void)n;
@@ -4163,6 +4163,10 @@ void bootStep(const char* what) { Con.printf("[boot] %s\n", what); delay(60); }
 
 void setup() {
   Con.begin(115200);
+#if BUDDY_S3
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+  chargeGentle();                                         // the battery before anything else: see board_s3.h
+#endif
   delay(1200);                       // give the serial monitor time to catch up
   bootStep("serial ok");
   randomSeed(esp_random());
@@ -4201,9 +4205,8 @@ void setup() {
                 spr.created() ? "ok" : "FAILED", spr.getColorDepth(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize());
   delay(60);
   bootStep("starting touch + motion");
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
-#if BUDDY_S3
-  chargeGentle();                                         // before anything else: see board_s3.h
+#if !BUDDY_S3
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);           // (the S3 did this first thing)
 #endif
   touchInit();
 #if BUDDY_S3

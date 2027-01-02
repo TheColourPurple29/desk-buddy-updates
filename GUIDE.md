@@ -39,7 +39,8 @@ tricks, settings, memories and best scores are all kept. If he's grown up, he'll
 **Install this before you plug in a battery.** Buddy now sets the charging speed himself, and checks it every 20 seconds:
 
 - **300 mA, stopping at 4.2 V.** An empty 1200 mAh battery takes very roughly 5 hours, or longer while he's awake.
-- If he can't set it, he turns charging off.
+- **He watches the temperature** with the board's own sensor, and charging waits below 0 C or above 45 C.
+- If he can't set it, he turns charging off, and Settings > System > **Battery** says **no charge**.
 
 **What to buy:** a 3.7 V LiPo that charges to 4.2 V (not 4.35 V), with a built-in protection circuit, **at least 1000 mAh**, and an
 MX1.25 2-pin plug. Never fit a smaller one. Check with a multimeter that the plug's + meets the board's + before you connect it.

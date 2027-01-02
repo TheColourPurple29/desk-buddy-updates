@@ -526,16 +526,22 @@ static bool pmuSet(uint8_t reg, uint8_t mask, uint8_t v) {  // change some bits,
 // How the battery is charged. The chip's own default depends on how the factory set it up, so Buddy always sets it himself.
 // 300 mA to 4.2 V is gentle on a battery of 1000 mAh or more. DON'T raise it without checking what your battery allows.
 bool batGentle = false;                                   // every setting was checked
+int8_t batTemp = 0;                                       // the board's sensor: -1 too cold to charge, 1 too warm
 bool chargeGentle() {
   const bool ok = pmuSet(0x62, 0x1F, 0x09)                // main charge: 300 mA
       & pmuSet(0x64, 0x07, 0x03)                          // stop at 4.2 V
       & pmuSet(0x61, 0x0F, 0x02)                          // waking a flat battery: 50 mA
       & pmuSet(0x63, 0x1F, 0x11)                          // full when the current falls to 25 mA, then stop
       & pmuSet(0x65, 0x03, 0x01)                          // slow down if the chip reaches 80 C: he lives in a plastic box
-      & pmuSet(0x30, 0x02, 0x00);                         // the board has no battery thermometer, so don't read one
-  const bool on = pmuSet(0x18, 0x02, ok ? 0x02 : 0x00);   // no charging at all unless all of that took
-  if (ok != batGentle) Con.println(ok ? "Battery: charging is set to 300 mA, 4.2 V" : "Battery: couldn't set the charging speed, so charging is off");
-  return batGentle = ok && on;
+      & pmuSet(0x30, 0x02, 0x02)                          // read the board's temperature sensor (RP4, a 10K thermistor) ...
+      & pmuSet(0x50, 0x1F, 0x06)                          // ... with 50 uA through it, and let it pause the charging
+      & pmuSet(0x54, 0xFF, 0x29)                          // too cold: 0 C
+      & pmuSet(0x55, 0xFF, 0x7B);                         // too hot: 45 C (the chip's own default is about 55 C)
+  const bool sw = pmuSet(0x18, 0x02, ok ? 0x02 : 0x00);   // no charging at all unless all of that took
+  static int8_t said = -1; const int8_t is = ok && sw ? 2 : sw ? 1 : 0;
+  if (is != said) Con.println(is == 2 ? "Battery: charging is set to 300 mA, 4.2 V, between 0 and 45 C" : is == 1 ? "Battery: couldn't set the charging speed, so charging is off"
+                                                                                       : "Battery: CAN'T CONTROL THE CHARGER. Unplug the battery.");
+  said = is; return batGentle = is == 2;
 }
 void batteryUpdate(uint32_t now) {
   static uint32_t next = 0;
@@ -544,6 +550,8 @@ void batteryUpdate(uint32_t now) {
   int st = pmuRead(0x00);
   if (st < 0) { batPct = -1; return; }
   chargeGentle();                                         // (the chip forgets when it loses all power)
+  const int th = pmuRead(0x36), tl = pmuRead(0x37);       // the sensor, in half millivolts: lower is warmer
+  if (th >= 0 && tl >= 0) { const int mv = ((th & 0x3F) << 8 | tl) / 2; batTemp = mv < 250 ? 1 : mv > 1300 ? -1 : 0; static int8_t told = 9; if (batTemp != told) Con.printf("Battery: sensor at %d mV (500 is 25 C, 246 is 45 C)%s\n", mv, batTemp ? ", so charging waits" : ""); told = batTemp; }
   batUsb = st & 0x20;                                     // USB power is good
   int p = (st & 0x08) ? pmuRead(0xA4) : -1;               // a battery is fitted: how full
   batPct = (p >= 0 && p <= 100) ? p : -1;
