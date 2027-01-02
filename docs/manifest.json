@@ -1,6 +1,6 @@
 {
   "name": "Desk Buddy",
-  "version": "3.7",
+  "version": "3.7.1",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [
@@ -20,7 +20,7 @@
           "offset": 57344
         },
         {
-          "path": "firmware/c3/Desk_Buddy_C3-3.7.bin",
+          "path": "firmware/c3/Desk_Buddy_C3-3.7.1.bin",
           "offset": 65536
         }
       ]
@@ -41,7 +41,7 @@
           "offset": 57344
         },
         {
-          "path": "firmware/s3/Desk_Buddy_S3-3.7.bin",
+          "path": "firmware/s3/Desk_Buddy_S3-3.7.1.bin",
           "offset": 65536
         }
       ]
